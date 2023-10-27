@@ -22,7 +22,6 @@
 ** 
 */
 
-
 :- compiler_options([xpp_on,sysmod]).
 #include "flag_defs_xsb.h"
 #include "celltags_xsb.h"
@@ -72,7 +71,7 @@ read_debugger_data :-
 	repeat,
 	    read(T),
 	    (T = end_of_file -> true
-	    	    	     ;  assert(T), fail
+	    ;  assert(T), fail
 	    ),
 	seen,
 	see(OldFile),
@@ -83,7 +82,6 @@ initialize_IO_streams :-
 	conset(AtmDBGDBG,STDDBG),
 	conset(AtmDBGERR,STDERR),
 	conset(AtmDBGWARN,STDWARN).
-
 
 /* -- tracing flags setting  -------------------------------------- */
 
@@ -138,11 +136,10 @@ dump_trace_to_file(File) :-
 make_trace_interactive :-
 	debug_ctl(prompt,on),
 	debug_ctl(profile,off),
-	(debug_logging_queriable_trace(on) -> debug_ctl(redirectdbg,tty)
-	; debug_ctl(redirect,tty)
-	),
+	(debug_logging_queriable_trace(on) 
+	-> debug_ctl(redirectdbg,tty)
+	; debug_ctl(redirect,tty)),
 	set_debug_logging_queriable_trace(off). % stop logging in prolog form
-
 
 %% Trace control
 :- mode debug_ctl(+,+).
@@ -213,13 +210,15 @@ debug_ctl(hidden, L) :-
 	!,
 	user_hidden(L).		% show which calls are hidden
 
-debug_ctl(X,Y) :- abort(('Invalid trace control option `', X,
-		     ''' or bad option value `', Y, '''')).
+debug_ctl(X,Y) :- 
+	abort(('Invalid trace control option `', X,
+		''' or bad option value `', Y, '''')).
 
 
 cputime_stack(X) :- '_$_deb_cputime_stack'(X), is_list(X).
-set_cputime_stack(L) :- retractall('_$_deb_cputime_stack'(_)),
-			assert('_$_deb_cputime_stack'(L)).
+set_cputime_stack(L) :- 
+	retractall('_$_deb_cputime_stack'(_)),
+	assert('_$_deb_cputime_stack'(L)).
 
 push_cputime :- 
 	cputime_stack(Rest), !,
@@ -353,7 +352,10 @@ user_unhide([P/A|T]) :-
 	user_unhide(T).
 
 %% Show preds hidden by the user
-user_hidden(L) :- setof(P/A, '_$_deb_user_hidden'(P,A), L) -> true ; L = [].
+user_hidden(L) :- 
+	(setof(P/A, '_$_deb_user_hidden'(P,A), L) 
+	-> true 
+	; L = []).
 
 /* -- set debug on ------------------------------------------------ */
 
@@ -391,49 +393,43 @@ debugging :-
 
 '_$deb_trace'(Call) :-
 	%%ll_write(trace(Call)),ll_nl,
-        (   callable(Call)
+    (   callable(Call)
 	->  stat_flag(QUASI_SKIPPING, S),	% S = quasi_skipping
 	    get_psc_info(Call, PSC, P, A), % P-pred name, A- arity
 	    %% set_print_control is needed here too, if is_xpar_call 
 	    %% predicates are used to control printing
 	    set_print_control(P,A,_),
 	    (	is_xpar_call(P,A)
-	    ->	term_arg(Call,1,Ncall), '_$deb_trace'(Ncall)
+	    ->	term_arg(Call,1,Ncall), 
+			'_$deb_trace'(Ncall)
 	    ;	Call = '_$load_undef'(Ncall)
 	    ->	'_$deb_trace'(Ncall)
 		; 	must_load(PSC,Call)
-		-> 	(test_loaded(PSC,Call) -> 
-				'_$deb_trace'(Call)
-			;
-				notrace,
+		-> 	(test_loaded(PSC,Call) 
+			-> '_$deb_trace'(Call)
+			;	notrace,
 				xsb_backtrace(BT),  % no usermod file to load!
 				throw(error(existence_error(predicate,Call),context([],BT))) )
-
 	    ;	hide_this_show(P,A)
 	    ->	basic_call(0,PSC,Call) % and turn tracing back on
 	    ;	hide_this_hide(P,A)
 	    ->	basic_call(1,PSC,Call) % and leave tracing off
 	    ;	show_this_hide_call(P,A)
 	    ->	stat_flag(INVOKE_NUM,N),
-		N1 is N+1, stat_set_flag(INVOKE_NUM,N1), % invoke_num++
-		(   S=\=0
-		->  basic_call(1,PSC,Call) % skipping/quasi_skipping, notrace
-		;   deb_enterpred(N, PSC, Call, intrace, 1)
-		)
+			N1 is N+1, stat_set_flag(INVOKE_NUM,N1), % invoke_num++
+			(S=\=0
+			->  basic_call(1,PSC,Call) % skipping/quasi_skipping, notrace
+			;   deb_enterpred(N, PSC, Call, intrace, 1))
 	    ;	stat_flag(INVOKE_NUM,N),
-		N1 is N+1, stat_set_flag(INVOKE_NUM,N1), % invoke_num++
-		(   S=\=0
-		->  basic_call(0,PSC,Call) % skipping or quasi_skipping 
-		;   deb_enterpred(N, PSC, Call, intrace, 0)
-		)
-	    )
+			N1 is N+1, stat_set_flag(INVOKE_NUM,N1), % invoke_num++
+			(S=\=0
+			->  basic_call(0,PSC,Call) % skipping or quasi_skipping 
+			;   deb_enterpred(N, PSC, Call, intrace, 0)))
 	;   ll_write('++Error[XSB/Runtime/P]: '), % maybe call error?
 	    ll_write(Call),
 	    ll_write(' is not callable as a goal.'),
 	    ll_nl,
-	    fail
-	).
-	
+	    fail).
 
 %% trace this call, but hide all embedded calls
 %% Standard preds, except those in trace_standard_predicate
@@ -454,9 +450,7 @@ must_load(PSC,Call) :-
 	; T =:= 1 -> fail
 	; T =:= 13 -> fail
 %%%	; T =:= 14 -> fail
-	; load_pred(PSC,Call)
-	).
-
+	; load_pred(PSC,Call)).
 
 test_loaded(PSC,Call) :-
 	psc_type(PSC, T),
@@ -479,21 +473,19 @@ test_loaded(PSC,Call) :-
 	    stat_set_flag(INVOKE_NUM,N1), % invoke_num++
 	    stat_flag(SKIPPING, S),	% S = skipping
 	    psc_spy(PSC, K),
-	    (	S =:= 0, (K=:=128 ; K=:=192, indeed_spy(Call))
+	    (	S =:= 0, 
+			(K=:=128 ; K=:=192, indeed_spy(Call))
 	    ->	%% Not skipping
-		stat_set_flag(TRACE, 1),
-		deb_enterpred(N,PSC,Call,inspy, 0)
-	    ;	basic_call(0,PSC,Call) % skipping
-	    )
-	).
+			stat_set_flag(TRACE, 1),
+			deb_enterpred(N,PSC,Call,inspy, 0)
+	    ;	basic_call(0,PSC,Call))) . % skipping
 
 %% +Call, -PSC, -Pred, -Arity
 get_psc_info(Call, PSC, P, A) :-
 	term_type(Call,Type),
 	(Type =:= XSB_STRING
 	 ->	psc_insert(Call, 0, PSC, 0), P = Call, A = 0
-	 ;	term_psc(Call,PSC), psc_name(PSC,P), psc_arity(PSC,A)
-	).
+	 ;	term_psc(Call,PSC), psc_name(PSC,P), psc_arity(PSC,A)).
 
 %% Restore showing trace on Redo for qualified predicates
 set_print_control(Pred, Arity, Type) :- 
@@ -526,85 +518,78 @@ deb_enterpred(N,PSC,Call,Spy,Tr) :-
 	    init_goalstack,
 		init_callstack,
 	    assert(CURRENTLYTRACING(CallId))
-	; CURRENTLYTRACING(CallId) -> true
-	; CallId = '???',  %% happens when errors are thrown
-	    assert(CURRENTLYTRACING(CallId))
-	),
+	; 
+		(CURRENTLYTRACING(CallId) -> 
+			true
+		; 
+			CallId = '???',  %% happens when errors are thrown
+	    	assert(CURRENTLYTRACING(CallId)) )),
 	push_goalstack(N),
 	push_callstack(Call),
 	deb_traceget(N,Spy,'Call',Call,_),
 	push_cputime,		% push cpu time on the stack
 	(   basic_call(Tr,PSC,Call),
 	    %% Call succeded
-	    (	stat_set_flag(HIDE_STATE,1),      % hide_state
-		stat_set_flag(QUASI_SKIPPING, 0),  % quasi_skipping = 0
-		stat_set_flag(SKIPPING, 0),        % skipping = 0
-		(   still_displaying(Spy)
-		->  conset('_$_verbose_skip_current_callno', N),
-		    pop_goalstack(N),
-			pop_callstack(Call),
-		    deb_traceget(N,Spy,'Exit',Call,_),
-		    (N==0 ->
-			init_goalstack,
-			init_callstack,
-			retractall(CURRENTLYTRACING(_))
-		    ; true
-		    ),
-		    restore_leash % restore old leash after Exit
-		;   true
-		),
-		stat_set_flag(HIDE_STATE,0)       % un-hide_state
+	    (stat_set_flag(HIDE_STATE,1),      % hide_state
+			stat_set_flag(QUASI_SKIPPING, 0),  % quasi_skipping = 0
+			stat_set_flag(SKIPPING, 0),        % skipping = 0
+			(still_displaying(Spy) 
+			-> conset('_$_verbose_skip_current_callno', N),
+			    pop_goalstack(N),
+				pop_callstack(Call),
+		    	deb_traceget(N,Spy,'Exit',Call,_),
+		    	(N==0
+				->	init_goalstack,
+					init_callstack,
+					retractall(CURRENTLYTRACING(_))
+		    	; true),
+		    	restore_leash % restore old leash after Exit
+			;   true ),
+			stat_set_flag(HIDE_STATE,0)       % un-hide_state
 	    ;	%% Redo
-		stat_set_flag(HIDE_STATE,1),      % hide_state
-		(   still_displaying(Spy)
-		->  conset('_$_verbose_skip_current_callno', N),
-		    assert(CURRENTLYTRACING(CallId)),
-		    deb_traceget(N,Spy,'Redo',Call,_),
-		    push_goalstack(N),
-			push_callstack(Call),
-		    push_cputime   % push cpu time on the stack, if on
-		;   true
-		),
-		get_psc_info(Call,_,P,A),
-		show_this_hide_call(P,A),         % fail keeping state hidden
-		stat_set_flag(HIDE_STATE,0),      % un-hide_state
-		fail
-	    )
+			stat_set_flag(HIDE_STATE,1),      % hide_state
+			(   still_displaying(Spy) ->  
+				conset('_$_verbose_skip_current_callno', N),
+		    	assert(CURRENTLYTRACING(CallId)),
+		    	deb_traceget(N,Spy,'Redo',Call,_),
+		    	push_goalstack(N),
+				push_callstack(Call),
+		    	push_cputime   % push cpu time on the stack, if on
+			;   true),
+			get_psc_info(Call,_,P,A),
+			show_this_hide_call(P,A),         % fail keeping state hidden
+			stat_set_flag(HIDE_STATE,0),      % un-hide_state
+			fail )
 	;   
 	    %% Call failed
 	    stat_set_flag(HIDE_STATE,1),     	   % hide_state
 	    stat_set_flag(QUASI_SKIPPING, 0), 	   % skipping = 0
 	    stat_set_flag(SKIPPING, 0),     	   % quasi_skipping=0
-	    (	still_displaying(Spy) 	           % if still tracing/debugging
-	    ->	conset('_$_verbose_skip_current_callno', N),
-		pop_goalstack(N),
-		pop_callstack(Call),
-		deb_traceget(N,Spy,'Fail',Call,C2),
-		(N==0 ->
-		    init_goalstack,
-			init_callstack,
-		    retractall(CURRENTLYTRACING(_))
-		; true
-		),
-		restore_leash, % restore the old leash after Fail
-		(   C2=:=CH_r	    	    	   % r: retry; else just fail 
-		->  stat_set_flag(INVOKE_NUM, N),  % reset call number  
-		    deb_retry(Call,Spy)
-		;   stat_set_flag(HIDE_STATE, 0), fail
-		)
-	    ;	stat_set_flag(HIDE_STATE, 0), fail
-	    )
-	).
+	    (still_displaying(Spy) ->	           % if still tracing/debugging
+	    	conset('_$_verbose_skip_current_callno', N),
+			pop_goalstack(N),
+			pop_callstack(Call),
+			deb_traceget(N,Spy,'Fail',Call,C2),
+			(N==0 ->
+		    	init_goalstack,
+				init_callstack,
+		    	retractall(CURRENTLYTRACING(_))
+			; true ),
+			restore_leash, % restore the old leash after Fail
+			(C2=:=CH_r ->	    	    	   % r: retry; else just fail 
+				stat_set_flag(INVOKE_NUM, N),  % reset call number  
+		    	deb_retry(Call,Spy)
+			;   
+				stat_set_flag(HIDE_STATE, 0), fail)
+	    ;	stat_set_flag(HIDE_STATE, 0), fail) ).
 
 still_displaying(Spy) :-
 	stat_flag(TRACE, Tracing),
-	(Tracing=\=0
-	 ->	true
-	 ;	stat_flag(DEBUG_ON, Debugging),
+	(Tracing=\=0 ->	
+		true
+	;	stat_flag(DEBUG_ON, Debugging),
 		(Debugging=\=0
-		 ->	Spy=inspy
-		)
-	).
+		 ->	Spy=inspy) ).
 
 /* retry recursive call-------------------------------------------------*/
 
@@ -620,36 +605,34 @@ deb_traceget(N,Spy,Type,Call,C) :-
 	get_psc_info(Call, _PSC, P, A),
 	set_print_control(P,A,_),
 	C = CH_NEWLINE,
-	(   shown(Type,Spy)
-	->  (	(Type == 'Exit' ; Type == 'Fail')
-	    ->	pop_cputime(N,Type,Time)
-	    ;	Time = 0
-	    ),
-	    (debug_tracelog_predicate(TracelogPredName), atom(TracelogPredName)
-	    -> true
-	    ;  TracelogPredName = TRACELOGPRED
-	    ),
+	(shown(Type,Spy) ->  
+		((Type == 'Exit' ; Type == 'Fail') ->	
+			pop_cputime(N,Type,Time)
+	    ;	Time = 0),
+	    (debug_tracelog_predicate(TracelogPredName), atom(TracelogPredName) ->
+	    	true
+	    ;  TracelogPredName = TRACELOGPRED),
 	    ll_writeq(TracelogPredName),
 	    ll_write('('),
 	    (CURRENTLYTRACING(CallId) -> true
-	    ; CallId = '!!!'   %% should never happen
-	    ),
+	    ; CallId = '!!!'),   %% should never happen
 	    trace_goalstack(Depth,Log),
 	    (Log = [Parent|_] -> true
-	    ; Parent = top
-	    ),
+	    ; Parent = top),
 	    ll_writeq(CallId), ll_write(', '),       %% call Id
 	    ll_write(N), ll_write(', '),             %% call number
 	    ll_writeq(Type), ll_write(', '),         %% port type: Call/Exit/...
 	    ll_writeq(Parent), ll_write(', '),       %% Parent call of this call
 	    ll_writeq(Depth), ll_write(', '),        %% Depth of this call
-
 	    debug_display_call(Call), ll_write(', '), %% the actual call
 	    ll_write(Time),                          %% cpu time spent or 0
-	    ll_write(').'), ll_nl
-	; (Type == 'Exit' ; Type == 'Fail') -> pop_cputime(N,Type,_)
-	; true
-	),
+	    ll_write(').'), 
+		ll_nl
+	; 
+		(Type == 'Exit' ; Type == 'Fail') -> 
+			pop_cputime(N,Type,_)
+	; 
+		true),
 	set_print_control(P,A,Type).
 
 %% Print the type of port, print prompt, get user input (via deb_prompt)
@@ -657,22 +640,21 @@ deb_traceget(N,Spy,Type,Call,C) :-
 	%% P-pred name, A- arity
 	get_psc_info(Call, _PSC, P, A),
 	set_print_control(P,A,_),
-	(   shown(Type,Spy)
-	->  (	(Type == 'Exit' ; Type == 'Fail')
-	    ->	pop_cputime(N,Type,print) % pop cputime stack & print cpu time
+	(   shown(Type,Spy) ->  
+		((Type == 'Exit' ; Type == 'Fail') ->	
+			pop_cputime(N,Type,print) % pop cputime stack & print cpu time
 	    ;	true),
 		%ll_write(' ('), ll_write(N), ll_write(') '),
 	    %ll_write(Type),ll_write(': '),
 	    %debug_display_call(Call),
 		debug_display_num_and_call(N,Spy,Type,Call),
-	    (Type == 'Exit', xwam_state(2,DelayReg), DelayReg =\= 0
-	    -> ll_write(' - possibly undefined ')
-	    ; true
-	    ),
+	    (Type == 'Exit', xwam_state(2,DelayReg), DelayReg =\= 0 -> 
+			ll_write(' - possibly undefined ')
+	    ; true),
 		deb_prompt(N,Spy,Type,Call,C)
 	;   C = CH_NEWLINE,
-	    (	(Type == 'Exit' ; Type == 'Fail')
-	    ->	pop_cputime(N,Type,noprint)  % pop cputime stack & don''t print
+	    ((Type == 'Exit' ; Type == 'Fail') ->	
+			pop_cputime(N,Type,noprint)  % pop cputime stack & don''t print
 	    ;	true)
 	),
 	set_print_control(P,A,Type).
@@ -683,16 +665,17 @@ debug_display_num_and_call(N,Spy,Type,Call) :-
     ll_write(Type),ll_write(': '),
     debug_display_call(Call) .
 
-debug_display_call(Call) :- (debug_display_call_hook(Hook)
-			    -> Invocation =.. [Hook, Call],
-				%% Prevent backtracking through 
-				%% the print function hook: succeed 
-				%% even if the print function doesn''t.
-				(call(Invocation) -> true; true)
-			    ; debug_logging_queriable_trace(on)
-			    -> ll_writeq(Call)
-			    ; ll_writeq(Call)
-			    ).
+debug_display_call(Call) :- 
+	(debug_display_call_hook(Hook) -> 
+		Invocation =.. [Hook, Call],
+		%% Prevent backtracking through 
+		%% the print function hook: succeed 
+		%% even if the print function doesn''t.
+		(call(Invocation) -> true
+		; true)
+    ; debug_logging_queriable_trace(on) -> 
+		ll_writeq(Call)
+	; ll_writeq(Call) ).
 
 leashable('Call').
 leashable('Exit').
@@ -707,11 +690,11 @@ show(X) :- retractall(shown(_,_)), show0(X).
 
 show0([]).
 show0([X|R]) :- 
-	leashable(X)
-	 ->	assert0(shown(X,intrace)),
+	(leashable(X) ->	
+		assert0(shown(X,intrace)),
 		assert0(shown(X,inspy)),
 		show0(R)
-	 ;	abort('DEBUGGER (show): Illegal debugger port').
+	 ;	abort('DEBUGGER (show): Illegal debugger port')).
 
 :- dynamic(leashed(_,_)).
 :- leash(['Call','Exit','Redo','Fail']).
@@ -721,11 +704,11 @@ leash(X) :- retractall(leashed(_,_)), leash0(X).
 
 leash0([]).
 leash0([X|R]) :- 
-	leashable(X)
-	 ->	assert0(leashed(X,intrace)),
+	(leashable(X) ->	
+		assert0(leashed(X,intrace)),
 		assert0(leashed(X,inspy)),
 		leash0(R)
-	 ;	abort('DEBUGGER (leash): Illegal debugger port').
+	;	abort('DEBUGGER (leash): Illegal debugger port')).
 
 %% Restore the old leash saved in '_$_deb_old_leash'/1
 restore_leash :-
@@ -740,18 +723,19 @@ restore_leash.
 :- dynamic '_$_deb_old_show'/1.
 :- mode_on_success('_$_deb_old_show'(+)).
 %% Restore the old shown saved in '_$_deb_old_show'/1 by show_nothing
-restore_shown :- '_$_deb_old_show'(X), !,
-	    	 show(X),
-		 retractall('_$_deb_old_show'(_)).
+restore_shown :- 
+	'_$_deb_old_show'(X), !,
+	show(X),
+	retractall('_$_deb_old_show'(_)).
 restore_shown.
 
 %% Stop showing trace; save the old shown
 %% If showing nothing, then noop.
 show_nothing :- setof(X, shown(X,_), L),
-		!,
-	        retractall('_$_deb_old_show'(_)),
-	        assert('_$_deb_old_show'(L)),
-	        show([]).
+	!,
+	retractall('_$_deb_old_show'(_)),
+	assert('_$_deb_old_show'(L)),
+	show([]).
 show_nothing.
 
 deb_writepref(inspy) :- ll_write('**').
@@ -759,41 +743,45 @@ deb_writepref(intrace) :- ll_write('  ').
 deb_writepref(cpu) :- ll_write('..').
 
 deb_prompt(N,Spy,Type,Call,C) :-
-	(leashed(Type,Spy)	% interactive
-	 ->	ll_flush,
+	(leashed(Type,Spy) ->	% interactive
+		ll_flush,
 		(deb_getonechar(N,Spy,Type,Call,C),
 			leg_r(C,Type)
 		->	deb_ug(C)
-		;	deb_prompt(N,Spy,Type,Call,C)
-		)
+		;	deb_prompt(N,Spy,Type,Call,C))
 	 ;      ll_nl,	% non-interactive
-		C=CH_NEWLINE
-	).
-
-
+			C=CH_NEWLINE).
 
 % legal responses to prompt:
-leg_r(CH_NEWLINE,_).          leg_r(CH_a,_).  leg_r(CH_b,_).
-leg_r(CH_c,_).  leg_r(CH_e,_).  leg_r(CH_f,_).  leg_r(CH_l,_).
-
+leg_r(CH_NEWLINE,_).
+leg_r(CH_a,_).
+leg_r(CH_b,_).
+leg_r(CH_c,_).  
+leg_r(CH_e,_).  
+leg_r(CH_f,_).  
 leg_r(CH_g,_).
-leg_r(CH_n,_).  leg_r(CH_q,_).
+leg_r(CH_l,_).
+leg_r(CH_n,_).  
+leg_r(CH_q,_).
 leg_r(CH_r,'Fail').
 leg_r(CH_s,'Call').
 leg_r(CH_s,'Redo').
 leg_r(CH_S,'Call').  % verbose skip
 leg_r(CH_S,'Redo').
 
-deb_ug(CH_NEWLINE) :- !,stat_set_flag(TRACE, 1). %  <cr>: creep (trace = 1)
-deb_ug(CH_a) :- !,stat_set_flag(SKIPPING, 0),	 %  a: abort 
-		stat_set_flag(QUASI_SKIPPING, 0),
-		stat_set_flag(TRACE, 0), 
-		stat_set_flag(DEBUG_ON, 0), 
-		abort.
-deb_ug(CH_b) :- !, stat_set_flag(SKIPPING, 0),	   %  b: break, 
-		stat_set_flag(QUASI_SKIPPING, 0),  % and creep when return
-		stat_set_flag(TRACE, 0),
-		break,stat_set_flag(TRACE,1).
+deb_ug(CH_NEWLINE) :- 
+	!,stat_set_flag(TRACE, 1). %  <cr>: creep (trace = 1)
+deb_ug(CH_a) :- 
+	!,stat_set_flag(SKIPPING, 0),	 %  a: abort 
+	stat_set_flag(QUASI_SKIPPING, 0),
+	stat_set_flag(TRACE, 0), 
+	stat_set_flag(DEBUG_ON, 0), 
+	abort.
+deb_ug(CH_b) :- 
+	!, stat_set_flag(SKIPPING, 0),	   %  b: break, 
+	stat_set_flag(QUASI_SKIPPING, 0),  % and creep when return
+	stat_set_flag(TRACE, 0),
+	break,stat_set_flag(TRACE,1).
 deb_ug(CH_c) :- !,stat_set_flag(TRACE,1).	%  c: creep 	(trace = 1)
 deb_ug(CH_e) :- !,halt.				%  e: exit Prolog %
 deb_ug(CH_f) :- !,stat_set_flag(HIDE_STATE,0), fail.	%  f: fail
@@ -803,8 +791,9 @@ deb_ug(CH_n) :- !,notrace.			%  n: notrace
 deb_ug(CH_q) :- !,stat_set_flag(QUASI_SKIPPING, 1).	%  q: quasi-skip 
 						%           (quasi-skipping=1)
 deb_ug(CH_r) :- !.				%  r: retry (handled later)
-deb_ug(CH_s) :- !,stat_set_flag(QUASI_SKIPPING, 1), % s: skip. 
-		stat_set_flag(SKIPPING, 1). 	    % skipping=quasi_skipping=1
+deb_ug(CH_s) :- 
+	!,stat_set_flag(QUASI_SKIPPING, 1), % s: skip. 
+	stat_set_flag(SKIPPING, 1). 	    % skipping=quasi_skipping=1
 deb_ug(CH_S) :- !,     	       	       	       % like skip, but print the trace
 	%% Asserting hide_this_hide(setof,3) ensures that setof inside 
 	%% doesn''t get traced.
@@ -822,8 +811,8 @@ deb_ug(CH_S) :- !,     	       	       	       % like skip, but print the trace
 deb_printstacks() :-
 	trace_goalstack(Depth,Goals),
 	trace_callstack(Depth2,Calls),
-	(Goals = [] ->
-		ll_write('Goal stack is empty'), ll_nl
+	(Goals = []
+	->	ll_write('Goal stack is empty'), ll_nl
 	;
 		ll_write('Current stack:'), ll_nl, deb_printstacks(Goals,Calls)),! .
 
@@ -855,18 +844,18 @@ deb_getonechar(N,Spy,Type,Call,C) :-
 	file_get(STDIN, C1),
 	(C1=:=CH_NEWLINE
 	->	C=C1
-	;       C1<0
-	 ->	C=CH_e
+	;   
+	    C1<0
+	 	->	C=CH_e
 	 ;	deb_skiptoaft,
-	    	(C1=:=CH_h    %% help
-		->	deb_printhelp, debug_display_num_and_call(N,Spy,Type,Call), deb_getonechar(N,Spy,Type,Call,C)
-		; (C1 =:= CH_g
+	    (C1=:=CH_h    %% help
+		->	deb_printhelp, 
+			debug_display_num_and_call(N,Spy,Type,Call), 
+			deb_getonechar(N,Spy,Type,Call,C)
+		; 	(C1 =:= CH_g
 			% use deb_traceget to print the last debugging prompt again
 			-> deb_printstacks, debug_display_num_and_call(N,Spy,Type,Call), deb_getonechar(N,Spy,Type,Call,C)  %deb_traceget(N,Spy,Type,Call,C), ll_write([C,C1]), C1 = C
-			;	C=C1
-			)
-		)
-	).
+			;	C=C1))).
 	
 deb_skiptoaft :- file_get(STDIN, C), C=\=CH_NEWLINE, !, deb_skiptoaft.
 deb_skiptoaft.
@@ -989,15 +978,12 @@ basic_call(I,PSC,Call) :-
 	 ->	stat_set_flag(HIDE_STATE,0/*V1*/), % hide_state--
 		code_call(Code,Call,Nt)
 	 ;	(code_call_h(Code,Call,Nt), % leave tracing off
-		  (stat_set_flag(HIDE_STATE,0/*V1*/) % hide_state--
-		   ;
+			(stat_set_flag(HIDE_STATE,0/*V1*/) % hide_state--
+			;
 				% restore hide state when failing in
-		   stat_set_flag(HIDE_STATE,1/*V*/),fail
-		  )
+		   	stat_set_flag(HIDE_STATE,1/*V*/),fail)
 		;
-		 stat_set_flag(HIDE_STATE,0/*V1*/),fail     % reset when failing out
-		)
-	).
+			stat_set_flag(HIDE_STATE,0/*V1*/),fail)) .     % reset when failing out
 
 :- mode debug_logging_queriable_trace(+).
 debug_logging_queriable_trace(on) :- conget(AtmDBGLOG,1).
