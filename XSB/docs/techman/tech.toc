@@ -1,0 +1,54 @@
+\contentsline {section}{\numberline {1}Introduction}{7}{}%
+\contentsline {section}{\numberline {2}Compiler}{7}{}%
+\contentsline {subsection}{\numberline {2.1}The Compilation Process and its Phases}{7}{}%
+\contentsline {subsubsection}{\numberline {2.1.1}Module level compilation phase}{7}{}%
+\contentsline {subsubsection}{\numberline {2.1.2}Predicate level compilation phase}{8}{}%
+\contentsline {subsubsection}{\numberline {2.1.3}Clause level compilation phase}{8}{}%
+\contentsline {subsection}{\numberline {2.2}Compiler modules and their functionality}{9}{}%
+\contentsline {subsection}{\numberline {2.3}Internal Source Form}{10}{}%
+\contentsline {subsection}{\numberline {2.4}Symbol Table Format}{12}{}%
+\contentsline {subsubsection}{\numberline {2.4.1}Internal structure of the entries}{12}{}%
+\contentsline {subsubsection}{\numberline {2.4.2}Symbol properties}{12}{}%
+\contentsline {subsubsection}{\numberline {2.4.3}Methods for accessing the Symbol Table}{13}{}%
+\contentsline {subsection}{\numberline {2.5}Intermediate Program Form}{14}{}%
+\contentsline {subsection}{\numberline {2.6}Compiler Options}{16}{}%
+\contentsline {section}{\numberline {3}Compiler-Emulator Interface}{17}{}%
+\contentsline {subsection}{\numberline {3.1}WAM Instruction Format}{17}{}%
+\contentsline {subsection}{\numberline {3.2}Byte Code File Format}{17}{}%
+\contentsline {subsection}{\numberline {3.3}Byte Code File for Foreign Modules}{20}{}%
+\contentsline {subsection}{\numberline {3.4}Assembly File Format}{20}{}%
+\contentsline {subsection}{\numberline {3.5}Primitive Predicates}{20}{}%
+\contentsline {section}{\numberline {4}The Emulator}{21}{}%
+\contentsline {subsection}{\numberline {4.1}Emulator Versions}{21}{}%
+\contentsline {paragraph}{Prolog data cell format. }{21}{}%
+\contentsline {paragraph}{Debugging and testing modes. }{22}{}%
+\contentsline {paragraph}{Other options. }{22}{}%
+\contentsline {subsection}{\numberline {4.2}Data Cell Format}{22}{}%
+\contentsline {subsection}{\numberline {4.3}Registers}{22}{}%
+\contentsline {subsection}{\numberline {4.4}The Permanent Space}{24}{}%
+\contentsline {subsection}{\numberline {4.5}The Symbol Table}{24}{}%
+\contentsline {subsection}{\numberline {4.6}Storage of Dynamic Code}{26}{}%
+\contentsline {subsubsection}{\numberline {4.6.1}Multi-threading and Dynamic Code}{31}{}%
+\contentsline {subsubsection}{\numberline {4.6.2}Multi-threading and Private Tables and Dynamic Code}{32}{}%
+\contentsline {subsection}{\numberline {4.7}Storage of Compiled Code in Program Segments}{32}{}%
+\contentsline {subsection}{\numberline {4.8}Forms of Predicate Definitions}{33}{}%
+\contentsline {subsection}{\numberline {4.9}The Stack Spaces}{35}{}%
+\contentsline {subsection}{\numberline {4.10}Emulator Flags}{36}{}%
+\contentsline {subsection}{\numberline {4.11}Format of Buffers}{36}{}%
+\contentsline {section}{\numberline {5}System Libraries}{36}{}%
+\contentsline {subsection}{\numberline {5.1}Interpreter Flags}{36}{}%
+\contentsline {subsection}{\numberline {5.2}Format of Recorded Terms}{36}{}%
+\contentsline {section}{\numberline {6}Modifying the System}{39}{}%
+\contentsline {subsection}{\numberline {6.1}Adding a Hard Built-in Predicate}{39}{}%
+\contentsline {subsection}{\numberline {6.2}Adding a New Abstract Machine Instruction}{39}{}%
+\contentsline {subsection}{\numberline {6.3}System Debugging}{39}{}%
+\contentsline {section}{\numberline {7}Tabling Extensions}{40}{}%
+\contentsline {subsection}{\numberline {7.1}Table Management Routines}{40}{}%
+\contentsline {subsection}{\numberline {7.2}Instruction-level Debugging}{42}{}%
+\contentsline {section}{\numberline {8}Miscellaneous}{44}{}%
+\contentsline {subsection}{\numberline {8.1}Save Status File Format}{44}{}%
+\contentsline {section}{\numberline {A}Abstract Machine Instructions}{46}{}%
+\contentsline {section}{\numberline {B}Primitive Predicates}{49}{}%
+\contentsline {section}{\numberline {C}Emulator Flags}{51}{}%
+\contentsline {section}{\numberline {D}Leader Determination (D.S.Warren 1 July 2019)}{52}{}%
+\contentsline {section}{\numberline {E}Scheduling Fixpoint in Completion (D.S.Warren 9 July 2019)}{54}{}%

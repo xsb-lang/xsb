@@ -1,0 +1,7 @@
+{
+    "files.associations": {
+        "*.P": "prolog",
+        "cstddef": "cpp",
+        "regex": "c"
+    }
+}

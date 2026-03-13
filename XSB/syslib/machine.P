@@ -120,6 +120,10 @@ psc_set_alt_semantics(PSC, CODE):-
 psc_get_alt_semantics(PSC, CODE):-
 	incr_eval_builtin(PSC_GET_ALT_SEMANTICS, PSC, CODE).
 
+%CFA
+psc_get_filename(PSC, CODE) :- '_$builtin'(PSC_GET_FILENAME).
+psc_set_filename(PSC, CODE) :- '_$builtin'(PSC_SET_FILENAME).
+
 term_new_mod(Mod, Term, NewTerm) :-
     (atom(Mod)
      ->	term_new_mod_inline(Mod, Term, NewTerm)
@@ -144,7 +148,7 @@ term_arg(Term, Index, Arg) :- term_arg(Term, Index, Arg).
 term_set_arg(Term, Index, Arg, Perm) :- term_set_arg(Term, Index, Arg, Perm).
 set_arg(Term, Index, Arg) :- term_set_arg(Term,Index,Arg,-1).
 stat_flag(Flag, Value) :- stat_flag(Flag, Value).
-stat_set_flag(Flag, Value) :- stat_set_flag(Flag, Value).
+stat_set_flag(Flag, Value) :-  stat_set_flag(Flag, Value).
 buff_alloc(Size, Buffer) :- buff_alloc(Size, Buffer).
 buff_word(Buffer, Disp, Value) :- buff_word(Buffer, Disp, Value).
 buff_set_word(Buffer, Disp, Value) :- buff_set_word(Buffer, Disp, Value).
@@ -224,6 +228,8 @@ psc_insertmod(ModName,Def,PSC) :-
 	),
 	psc_insertmod_inline(PMod,Def,PSC).
 
+file_readwhitespace(File, PrevCh, NextCh) :-
+	file_readwhitespace(File, PrevCh, NextCh).
 file_gettoken(File, PrevCh, Type, Value, NextCh) :-
 	file_gettoken(File, PrevCh, Type, Value, NextCh).
 file_puttoken(File, Type, Value) :- file_puttoken(File, Type, Value).

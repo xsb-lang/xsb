@@ -211,7 +211,7 @@ extern Cell inst_table[BUILTIN_TBL_SZ][5];
 #define uninumcon	0x1e
 #define bldnumcon	0x1f
 
-#define no_inst         0x20 
+#define no_inst        0x20
 /* the above number is used for invalid opcodes in the threading engine */
 
 #define uniavar		0x21  /* for single occurrence variables */
@@ -234,6 +234,9 @@ extern Cell inst_table[BUILTIN_TBL_SZ][5];
 
 #define getattv		0x30
 #define putattv		0x31
+#define	codepos		0x32
+
+
 
 #define getlist_tvar_tvar	0x48
 
@@ -427,6 +430,7 @@ extern Cell inst_table[BUILTIN_TBL_SZ][5];
 #define unifunc		0xfc
 #define jumpcof		0xfe
 #define endfile         0xff
+
    /* virtual instruction, used for disassembler to link different segs */
 
 #endif

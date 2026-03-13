@@ -153,6 +153,7 @@ static Psc make_psc_rec(char *name, int arity) {
   psc_set_name(temp, string_find(name, 1));
   psc_set_arity(temp, arity);
   init_psc_ep_info(temp);
+  //psc_set_filename(temp,NULL);
   return temp;
 }
 

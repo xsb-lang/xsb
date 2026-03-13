@@ -83,6 +83,7 @@
 	call0/1,
         calln/2,calln/3,calln/4,calln/5,calln/6,calln/7,calln/8,calln/9,calln/10,calln/11,calln/12,
 	code_load/4, 
+	file_readwhitespace/3,
 	file_gettoken/5,
 	stat_cputime/1,
 	stat_walltime/1,
@@ -191,7 +192,10 @@
         ccall_store_error/2,
    get_breg/1,
    psc_set_incr/2,psc_get_incr/2,psc_get_intern/2,psc_set_intern/2,
-	xsb_backtrace/0, xsb_backtrace/1.
+	xsb_backtrace/0, xsb_backtrace/1,
+	%CFA
+	psc_get_filename/2,
+	psc_set_filename/2 .
 
 :- export close_open_tables/0.
 :- export constraint_portray_hook/4.	% used in [x_interp]

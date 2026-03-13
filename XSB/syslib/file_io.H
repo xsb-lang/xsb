@@ -70,7 +70,7 @@
   file_time/2,
   file_time_ns/3,
   file_open/3, file_open/4, file_close/1, file_close/2,
-	  file_get/2,file_get_code/2,file_get_byte/2, file_get_char/2, 
+	  file_get/2,file_get_code/2,file_get_byte/2, file_get_char/2, file_unget_char/2,
 		  file_put/2, file_put_code/2,file_put_char/2, 
 	  file_getbuf/4,
 	  file_getbuf_atom/4, file_getbuf_atom/3,

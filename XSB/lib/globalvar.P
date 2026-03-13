@@ -38,6 +38,21 @@
 :- dynamic '$globalvarindex'(_).
 :- index('$globalvarindex'(_),0).
 
+% globalvar(Name,Var) :-
+% 	( '$globalvarmap'(Name,Index) ->
+% 		true
+% 	;
+% 		( retract('$globalvarindex'(MaxIndex)) ->
+% 			Index is MaxIndex + 1
+% 		;
+% 			Index = 2  %% 0 is used directly by dbclause, 1 stores the current codepos
+% 		),
+% 		assert('$globalvarindex'(Index)),
+% 		assert('$globalvarmap'(Name,Index))
+% 	),
+% 	globalvar(G),
+% 	log_ith(Index,G,Var).
+
 globalvar(Name,Var) :-
 	( '$globalvarmap'(Name,Index) ->
 		true
@@ -45,7 +60,7 @@ globalvar(Name,Var) :-
 		( retract('$globalvarindex'(MaxIndex)) ->
 			Index is MaxIndex + 1
 		;
-			Index = 1  %% 0 is used directly by dbclause
+			Index = 3  %% 0 is used directly by dbclause, 1 and 2 store the current codepos's
 		),
 		assert('$globalvarindex'(Index)),
 		assert('$globalvarmap'(Name,Index))

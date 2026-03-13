@@ -74,7 +74,7 @@
 	skip/1,		statistics/1,	statistics/0,	structure/1,
 	tab/1,tab/2,	tell/1,		telling/1,	time/1,	told/0,true/0,
 	ttywrite/1,	ttywritenl/1,   ttywrite/2,	ttywritenl/2, 
-        use_module/2,   var/1,		walltime/1,	
+    unget_char/2, use_module/2,   var/1,		walltime/1,	
 	write/1,	write/2,	write_prolog/1,	write_prolog/2,
 	writeln/1,	writeln/2,	writeq/1,	writeq/2,
 	write_canonical/1,  write_canonical/2,
@@ -147,7 +147,7 @@
 
 :- import file_open/3, file_open/4, file_close/2, 
 	  file_get_code/2, file_get_byte/2, file_get_char/2, 
-	  file_put/2, file_put_code/2, file_put_char/2,
+	  file_put/2, file_put_code/2, file_put_char/2, file_unget_char/2,
 	  check_stream_or_alias/4, check_open_stream_or_alias/5, add_aliases/4, remove_alias/3,
 	  fd2iostream/3      from file_io.
 %:- import fmt_write/2 from file_io.

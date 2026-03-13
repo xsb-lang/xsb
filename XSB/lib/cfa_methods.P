@@ -1,0 +1,86 @@
+%CFA
+% first attempt at transforming symbol tables to make them more concise
+transform_symtab_old(SymTab,ConciseSymTab) :-
+	SymTab = sym_tab(Count,_,Hash),
+    copy_term(Hash,HashCopy),
+    writeln(HashCopy),
+    concise_hash(HashCopy,HashCopyOut,[],SymbolsSeenOut),
+    writeln([after,HashCopy]),
+    ConciseSymTab = sym_tab(Count,_,HashCopy) .
+
+concise_hash(Term,TermOut,SymbolsSeenIn,SymbolsSeenOut) :-
+    (   var(Term)
+    ->  SymbolsSeenOut = SymbolsSeenIn,
+        TermOut = Term
+    ;   (is_list(Term) ; is_open_list(Term))
+    ->  listutil:closetail(Term),
+        basics:length(Term,Len),
+        Term1 =.. [a|Term],
+        concise_hash_list_term(Term1,TermOut,1,Len,SymbolsSeenIn,SymbolsSeenOut)
+    ;   Term =.. [sym,Name|_],
+        basics:member(Term,SymbolsSeenIn) 
+    ->  TermOut = sym(Name),
+        SymbolsSeenOut1 = [TermOut|SymbolsSeenIn]
+    ;   true ),
+    writeln([termOut,TermOut]) .
+
+% in this case, we destructively modify Term to obtain TermOut
+concise_hash_list_term(Term,TermOut,Ind,Len,SymbolsSeenIn,SymbolsSeenOut) :-
+    writeln([chlt,Term,Ind,Len]),
+    (Ind > Len 
+    -> TermOut = Term
+    ;
+        arg0(Ind,Term,Arg),
+        writeln(Arg),
+        concise_hash(Arg,ArgOut,SymbolsSeenIn,SymbolsSeenOut1),
+        machine:term_set_arg(Term,Ind,ArgOut,-1),
+        Ind1 is Ind + 1,
+        concise_hash_list_term(Term,TermOut,Ind1,Len,SymbolsSeenOut1,SymbolsSeenOut)) .
+
+is_open_list(Ls) :-
+    Ls = [_|Elt],
+    (   var(Elt)
+    ;   is_open_list(Elt)) .
+
+%-------------------
+%CFA
+%usermod:transform_symtab(SymTab,SymTabNew),
+
+printSymtabConcise(SymTab) :- 
+    SymTab = sym_tab(A,B,Hash),
+    hash_entries(Hash,Entries),
+    % writeln(symtab(A,B,hash)),
+    % writeln(entries(Entries)) .
+    do_all((
+        basics:member(a(Symbol,SymbolRec),Entries),
+        standard:write('\t'),
+        standard:writeln(SymbolRec) )).
+
+hash_entries(Hash,Entries) :-
+    copy_term(Hash,Hash2),
+    listutil:closetail(Hash2),
+
+    % do_all((
+    % basics:log_ith(Ind, Hash, SymListAll), 
+    % nonvar(SymListAll),
+    % standard:writeln([Ind,SymListAll]) )),
+
+    setof:findall(a(Symbol,SymbolRec),(
+        basics:log_ith(Ind, Hash2, SymListAll),
+        nonvar(SymListAll),
+        basics:ith(1,SymListAll,SymbolRec),
+        SymbolRec =.. [sym,Symbol|_]),Syms),
+    % standard:writeln([alls,Syms]),
+    machine:parsort(Syms,[asc(1)],1,0,Syms2),
+    removeVariants(Syms2,Entries) .
+
+removeVariants(Ls,LsOut) :-
+    removeVariants(Ls,Ls,LsOut) .
+removeVariants(Ls0,[L|Ls],LsOut) :-
+    removeVariants(Ls0,Ls,LsOut2),
+    (	basics:member(L2,Ls0),
+        subsumes:variant(L,L2),
+        L2 @< L
+    ->	LsOut = LsOut2
+    ;	LsOut = [L|LsOut2]).
+removeVariants(_,[],[]) .

@@ -579,6 +579,8 @@ void init_interrupt(void)
  */
 void intercept(CTXTdeclc Psc psc) {
 
+  //printf("\nintercept!!%s %d %d %d %d %d \n",get_name(psc), (Integer) pflags[CLAUSE_INT], 
+  //  (Integer) flags[DEBUG_ON], (Integer) flags[HIDE_STATE], (Integer) flags[TRACE], (Integer) flags[HITRACE]);
   if (pflags[CLAUSE_INT])
     synint_proc(CTXTc psc, MYSIG_CLAUSE);
   else if (flags[DEBUG_ON] && !flags[HIDE_STATE]) {

@@ -285,6 +285,7 @@
 :- mode ttywritenl(?).
 :- mode ttywritenl(?,+).
 :- mode ttywritenl0(?,+).
+:- mode unget_char(+,+).
 :- mode upto_n(+,+,?).
 :- mode use_incremental_dynamic(?).
 :- mode use_incremental_tabling(?).
@@ -603,6 +604,7 @@
 :- mode_on_success ttywritenl(A).
 :- mode_on_success ttywritenl(A,g).
 :- mode_on_success ttywritenl0(A,g).
+:- mode_on_success unget_char(g,g).
 :- mode_on_success upto_n(g,g,g).
 :- mode_on_success use_module(g,g).
 :- mode_on_success use_module(g,g,A).

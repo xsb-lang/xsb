@@ -29,7 +29,8 @@
 	load_object_file/3,
 	'_$load_undef'/1,
 	windows_os_loader/0,
-	search_file/3.
+	search_file/3,
+        unstructure_modname/5.
 
 :- import not_exists/1 from tables.
 :- import catch/3,throw/1,warning/1,(=..)/2, compound/1, call_c/1, cputime/1, abort/1,

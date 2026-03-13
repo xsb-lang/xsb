@@ -73,6 +73,7 @@
 :- mode expand_heap.
 :- mode file_function(?,?,?).
 :- mode file_function(?,?,?,?,?,?,?).
+:- mode file_readwhitespace(?,?,?).
 :- mode file_gettoken(?,?,?,?,?).
 :- mode file_puttoken(?,?,?).
 :- mode file_read_canonical(?,?,?).
@@ -135,6 +136,7 @@
 :- mode psc_find(?,?,?,?).
 :- mode psc_get_alt_semantics(?,?).
 :- mode psc_get_env(?,?,+).
+:- mode psc_get_filename(?,?).
 :- mode psc_get_incr(?,?).
 :- mode psc_get_intern(?,?).
 :- mode psc_get_set_env_byte(?,+,+,?).
@@ -151,6 +153,7 @@
 :- mode psc_set_alt_semantics(?,?).
 :- mode psc_set_env(+,?,+).
 :- mode psc_set_ep(?,?).
+:- mode psc_set_filename(?,?).
 :- mode psc_set_incr(?,?).
 :- mode psc_set_intern(?,?).
 :- mode psc_set_private(?,?).
@@ -308,6 +311,7 @@
 :- mode_on_success expand_heap.
 :- mode_on_success file_function(g,g,g).
 :- mode_on_success file_function(g,g,g,g,g,g,g).
+:- mode_on_success file_readwhitespace(g,g,g).
 :- mode_on_success file_gettoken(g,g,g,A,g).
 :- mode_on_success file_puttoken(g,g,A).
 :- mode_on_success file_read_canonical(g,A,g).
@@ -374,6 +378,7 @@
 :- mode_on_success psc_find(g,g,g,g).
 :- mode_on_success psc_get_alt_semantics(g,g).
 :- mode_on_success psc_get_env(g,g,g).
+:- mode_on_success psc_get_filename(g,g).
 :- mode_on_success psc_get_incr(g,g).
 :- mode_on_success psc_get_intern(g,g).
 :- mode_on_success psc_get_set_env_byte(g,g,g,g).
@@ -388,6 +393,7 @@
 :- mode_on_success psc_name(g,g).
 :- mode_on_success psc_prop(g,g).
 :- mode_on_success psc_set_alt_semantics(g,g).
+:- mode_on_success psc_set_filename(g,g).
 :- mode_on_success psc_set_env(g,g,g).
 :- mode_on_success psc_set_ep(g,g).
 :- mode_on_success psc_set_incr(g,g).

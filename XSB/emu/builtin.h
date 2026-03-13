@@ -130,6 +130,11 @@
 #define GET_DATE                 80
 #define STAT_WALLTIME            81
 
+//CFA
+#define PSC_GET_FILENAME 82
+#define PSC_SET_FILENAME 83
+#define FILE_READWHITESPACE 84
+
 #define PSC_FIND		 97
 #define PSC_INIT_INFO		 98
 #define PSC_GET_SET_ENV_BYTE	 99

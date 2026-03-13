@@ -48,6 +48,7 @@ interpreter :-
 	->  true		% don't print banner
 	;   version_message
 	),
+		%standard:writeln(boohoo),
         prompt('| ?- ',[]),
         prompt('',[],'_$more_prompt'(_)),
         prompt(' ? ',[],'_$debug_prompt'(_)),
@@ -141,6 +142,8 @@ interpreter_readloop(_) :-
 		 ->	scan_thru_nl(FileIn)
 		 ;	true
 		),
+		%debugger:ll_writeln(interpreter_readloop(X)),
+		file_io:flush_output,
 		process_query(X, Vars)
 	).
 
@@ -260,11 +263,16 @@ exclude__([V|Vs], PVs) :-
 
 print_answer([]) :- !.
 print_answer([vv(Name,Val)|Tail]) :-
+	debugger:ll_writeln([vv(Name,Val)|Tail]),
 	file_nl(STDFDBK), file_write(STDFDBK, Name), 
 	file_write(STDFDBK, ' = '), 
 	file_write(STDFDBK, Val),
 %	(is_attv(Val) -> portray_attributes(Val) ; true),
+	file_nl(STDFDBK),
+	file_flush(STDFDBK, _),
+	%file_flush(STDOUT, _),
 	print_answer(Tail).
+
 
 
 /*********************

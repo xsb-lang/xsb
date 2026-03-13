@@ -93,6 +93,8 @@ builtin_instr(getenv,2,machine).
 %%builtin_instr(load_obj,4,machine).
 %%builtin_instr(parsort,4,machine).
 builtin_instr(psc_name,2,machine).
+builtin_instr(psc_get_filename,2,machine).
+builtin_instr(psc_set_filename,2,machine).
 builtin_instr(psc_arity,2,machine).
 builtin_instr(psc_type,2,machine).
 builtin_instr(psc_prop,2,machine).
@@ -209,6 +211,7 @@ inline_builtin(expand_filename, 2, EXPAND_FILENAME).
 inline_builtin(expand_heap, 0, EXP_HEAP).
 inline_builtin(file_function, 3, FILE_FUNCTION).
 inline_builtin(file_function, 7, FILE_FUNCTION).
+inline_builtin(file_readwhitespace, 3, FILE_READWHITESPACE).
 inline_builtin(file_gettoken, 5, FILE_GETTOKEN).
 inline_builtin(file_puttoken, 3, FILE_PUTTOKEN).
 inline_builtin(file_writequoted, 2, FILE_WRITEQUOTED).
@@ -260,8 +263,10 @@ inline_builtin(psc_insertmod_inline, 3, PSC_INSERTMOD).
 inline_builtin(psc_init_info, 1, PSC_INIT_INFO).
 inline_builtin(psc_mod, 2, PSC_MOD).
 inline_builtin(psc_name, 2, PSC_NAME).
+inline_builtin(psc_get_filename, 2, PSC_GET_FILENAME).
 inline_builtin(psc_prop, 2, PSC_PROP).
 inline_builtin(psc_set_ep, 2, PSC_SET_EP).
+inline_builtin(psc_set_filename, 2, PSC_SET_FILENAME).
 inline_builtin(psc_set_prop, 2, PSC_SET_PROP).
 inline_builtin(psc_set_spy, 2, PSC_SET_SPY).
 inline_builtin(psc_set_type, 2, PSC_SET_TYPE).

@@ -58,7 +58,8 @@ XSB_INST(0x2f, xorreg, _xorreg, P,R,R,X);
 
 XSB_INST(0x30, getattv, _getattv, PP, R, X,X);
 XSB_INST(0x31, putattv, _putattv, PP, R, X,X);
-XSB_INST(0x32, no_inst, _no_inst, PPP,X,X,X);
+//XSB_INST(0x32, codepos, _codepos, PPP,B, X,X);
+XSB_INST(0x32, codepos, _codepos, PP,A,N,X);
 XSB_INST(0x33, no_inst, _no_inst, PPP,X,X,X);
 XSB_INST(0x34, no_inst, _no_inst, PPP,X,X,X);
 XSB_INST(0x35, no_inst, _no_inst, PPP,X,X,X);

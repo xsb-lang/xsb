@@ -150,12 +150,13 @@ CPtr print_inst(FILE *fd, CPtr inst_ptr)
       //      fprintf(fd,"%lld, %lld, ", inst_cnt, (Integer)loc_pcreg);
       // TLS: 15/09 -- changed to print out address as %p so that it accords with ptrs.  did not check on 32-bit
       //      fprintf(fd,"%" Intfmt ", %" Intfmt " ", inst_cnt, (Integer)loc_pcreg);
-    fprintf(fd,"%" Intfmt ", %p ", inst_cnt, loc_pcreg);
+	fprintf(fd,"%" Intfmt ", %p ", inst_cnt, loc_pcreg);
     instr = cell(loc_pcreg++) ;
+	// fprintf(fd, "<<%x>>",cell_opcode(&instr));
 /* We want the instruction string printed out below.  
  * Someday we should ANSI-fy it. 
  */
-    fprintf(fd, "%s",(char *)inst_table[cell_opcode(&instr)][0]);
+	fprintf(fd, "%s",(char *)inst_table[cell_opcode(&instr)][0]);
     a = 1 ; /* current operand */
     for (i=1; i<=4; i++) {
 	switch (inst_table[cell_opcode(&instr)][i]) {

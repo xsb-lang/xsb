@@ -1,0 +1,40 @@
+:- export dict/1, dict/2, json_dict/2, get/3, put/3, put/4, keys/2, dict_json/2 .
+
+dict(Dict) :-
+    janus:py_func(jns_json,prolog_loads('{}'), Dict).
+
+dict(KeyVals,Dict) :-
+    (var(Dict) -> dict(Dict); true),
+    dict2(KeyVals,Dict).
+
+% +[K,V|KeyVals], +Dict
+dict2([K,V|KeyVals],Dict) :-
+    put(Dict,K,V),
+    dict2(KeyVals,Dict) .
+dict2([],Dict) .
+
+%create dict from json
+%% example Json_str - '{"name":"Bob","languages": ["English","Fench","GERMAN"]}'
+json_dict(JsonAtom,Dict) :-
+    janus:py_func(jns_json,prolog_loads(JsonAtom), Dict).
+
+% get dict attr
+get(Dict,Attr,Val) :-
+    janus:py_dot(Dict,Attr,Val) .
+
+% set dict attr
+put(Dict,Attr,Val) :-
+    janus:py_setattr(Dict,Attr,Val) .
+
+% set dict attr
+put(Dict,Attr,Val,DictNew) :-
+    janus:py_func(builtin,clone(Dict), DictNew),
+    janus:py_setattr(DictNew,Attr,Val) .
+
+% get all dict keys
+keys(Dict, Keys) :-
+    janus:keys(Dict,Keys) .
+
+% convert dict to json
+dict_json(Dict, JsonAtom) :-
+    janus:py_funct(jns_json,prolog_dumps(Dict),JsonAtom) .

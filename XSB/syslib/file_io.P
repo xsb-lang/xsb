@@ -120,6 +120,10 @@ file_get_code(IOport,Char) :-
 file_get_char(IOport,Char) :-
 	file_function(FILE_GET_CHAR, IOport, Char).
 
+:- mode file_unget_char(+,+).
+file_unget_char(IOport,Char) :-
+	file_function(FILE_UNGET_CHAR, IOport, Char).
+
 :- mode file_put(+,+).
 file_put(IOport,Char) :-
 	file_function(FILE_PUT_BYTE, IOport, Char).

@@ -282,6 +282,7 @@ check_body(goal(Sym,Args), SymTab, InList, OutList) :-
 	add_if_necessary(Sym, InList, MedList),
 	check_args(Args, SymTab, MedList, OutList).
 
+/*
 check_metapredicates(Sym,Args):- 
 	Sym = sym(F,A,_,_),
 	standard_metapredicate(F,A,MetaArg),
@@ -300,6 +301,28 @@ check_metapredicates(Sym,Args):-
 	),
 	!.
 check_metapredicates(_,_).
+*/
+
+%fix from david enabling clauses to be added to usermod.
+check_metapredicates(Sym,Args):-
+Sym = sym(F,A,_,_),
+standard_metapredicate(F,A,MetaArg),
+ith(MetaArg,Args,Meta),
+Meta = structure(NewSym,NSArgs),
+% message(meta(Meta)),
+(A =:= 1,
+(F == assert ; F == asserta ; F == assertz ; F == retract),
+sym_name(NewSym,(:-),2)
+-> NSArgs = [Head,_],
+   ((Head = structure(HeadSym,_) ; Head = constant(HeadSym))
+    -> sym_propin(pred,HeadSym)
+    ;  true
+   )
+;  sym_propin(pred,NewSym)
+),
+!.
+check_metapredicates(_,_).
+
 
 check_args([], _SymTab, InList, InList).
 check_args([Arg|Args], SymTab, InList, OutList) :-

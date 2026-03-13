@@ -143,3 +143,42 @@ trace_standard_predicate(tphrase,2).
 '_$_debugger_data_loaded'.
 
 trace_standard_predicate(assert,1).
+
+
+hide_this_show(curr_call,2).
+hide_this_hide(curr_module,1).
+hide_this_hide(pred_modname_filename,5).
+hide_this_hide(get_codepos,2).
+
+hide_this_hide(init_levelstack,0).
+hide_this_hide(push_levelstack,1).
+hide_this_hide(pop_levelstack,1).
+hide_this_hide(trace_levelstack,2).
+
+hide_this_hide(init_callstack,0).
+hide_this_hide(push_callstack,1).
+hide_this_hide(pop_callstack,1).
+hide_this_hide(trace_callstack,2).
+
+hide_this_hide(init_codeposstack,0).
+hide_this_hide(push_codeposstack,1).
+hide_this_hide(pop_codeposstack,1).
+hide_this_hide(trace_codeposstack,2).
+
+hide_this_hide(push_frame_attributes,3).
+hide_this_hide(pop_frame_attributes,3).
+hide_this_hide(writeln,3).
+hide_this_hide(globalvar,1).
+hide_this_hide(prolog_frame_attribute,3).
+hide_this_hide(sleep,1).
+hide_this_hide(ll_writeln,1).
+hide_this_hide(ll_write,1).
+hide_this_hide(stat_flag2,2).
+
+hide_this_show(db_call,1) .
+hide_this_show(db_enter_pred,3) .
+hide_this_show(db_about_to_call,3) .
+hide_this_show(db_clause_succeeded,3) .
+hide_this_show(db_clause_retry,3) .
+hide_this_show(db_retry,3) .
+hide_this_show(db_fail,3) .

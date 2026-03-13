@@ -1,0 +1,208 @@
+:- compiler_options([xpp_on]).
+
+#include "janus/janus_defs.h"
+#include "janus/janus_connect_defs.h"
+:- export items/2, keys/2, values/3, obj_dict/2, obj_dir/2.
+:- export key/2, value/3.
+
+:- export add_py_lib_dir/1, py_lib_dirs/1.
+%:- export pyfunc/3, pyfunc/4, py_func/3, py_func/4.
+:- export py_func/3, py_func/4.
+:- export py_dot/3,py_dot/4,py_iter/3,py_iter/4.
+:- export janus_python_version/1, py_free/1.
+:- export py_call/2, py_call/3.
+
+:- import bootstrap_package/2, xsb_running_under/1 from packaging.
+
+:- bootstrap_package(janus, janus).
+
+:- import init_janus/1 from init_janus.
+:- import py_func_int/6,py_dot_int/6 from janusm.
+:- import add_py_lib_dir/1 from init_janus as add_py_lib_dir/1.
+:- import py_lib_dirs/1 from init_janus as py_lib_dirs/1.
+:- import free_python_object_int/1, py_get_iter_int/5, pyObj_next_int/3  from janusm.
+:- import member/2,memberchk/2 from basics.
+%%:- import check_callable/3,check_nonvar/2 from error_handler.
+:- import check_callable/3 from error_handler.
+
+%% CHANGE WHEN WINDOZE CONFIG IS INCORPORATED
+?- \+xsb_running_under(windows),
+   check_installation.
+
+?- init_janus(auto).
+
+%---------
+
+% no options for py_iter.
+py_iter(Mod,Call,Return):-
+    get_def_vars(Call,py_iter,PosArgNbr,Dict),
+    py_get_iter_int(Mod,Call,Dict,PosArgNbr,Iter),
+    py_iter_1(Iter,Return).
+
+%py_get_iter(Mod,Func,Def_vars,Ret):-
+%    (Def_vars == [] -> Dict = 0 ; def_vars_to_dict(Def_vars,Dict)),
+%    py_get_iter_int(Mod,Func,Dict,Ret).
+
+py_iter_1(Iter,Return):-
+    pyObj_next_int(Iter,Ret,Indicator),
+%    writeln(ret(Ret,Indicator)),
+    (Indicator = 0 ->
+       fail
+    ; (Ret = Return
+      ; py_iter_1(Iter,Return))).
+
+%---------
+
+py_func(Mod,Call,Ret,Opts):-
+    get_def_vars(Call,py_func,PosArgNbr,Dict),
+%    (Dict1 == {}()-> Dict = 0 ; Dict = Dict1),
+    janus_opts(Opts,0,Flags),
+    py_func_int(Mod,Call,Dict,PosArgNbr,Flags,Ret).
+
+py_func(Mod,Call,Ret):-
+    get_def_vars(Call,py_func,PosArgNbr,Dict),
+%    writeln(py_func_int(Mod,Call,Dict,PosArgNbr,0,Ret)),
+    py_func_int(Mod,Call,Dict,PosArgNbr,0,Ret).
+
+%---------
+
+py_dot(Obj,MethAttr,Ret):-
+    get_def_vars(MethAttr,py_dot,PosArgNbr,Dict),
+    py_dot_int(Obj,MethAttr,Dict,PosArgNbr,0,Ret).
+
+py_dot(Obj,MethAttr,Ret,Opts):-
+    get_def_vars(Obj,py_dot,PosArgNbr,Dict),
+    janus_opts(Opts,0,Flags),
+    py_dot_int(Obj,MethAttr,Dict,PosArgNbr,Flags,Ret).
+
+janus_opts([],_,0).
+janus_opts([sizecheck(true)],In,Out):- !, Out is In \/ SIZECHECK.
+janus_opts([sizecheck(false)],In,In):- !.
+janus_opts([py_object(true)],In,Out):- !,Out is In \/ RETURN_PYOBJ.
+janus_opts([do_iter(true)],In,Out):- !,Out is In \/ MATERIALIZE_ITERS.
+janus_opts(Opts,_,_):- abort(['Improper option in option list: [',Opts,']']).
+
+:- import term_psc/2, psc_arity/2, term_arg/3 from machine.
+
+get_def_vars(Call,Pred,PosArgNbr,Dict):-
+    check_callable(Call,'pyfunc/[3,4]',2),
+    term_psc(Call, PSC),  
+    psc_arity(PSC, Arity),
+    get_def_vars_1(Arity,Call,Pred,PosArgNbr,VL),
+    (VL= [] -> Dict = 0 ; def_vars_to_dict(VL,Dict)).
+
+get_def_vars_1(0,_,_Pred,0,[]):-!.
+get_def_vars_1(ArgNbr,Call,Pred,PosArgNbr,VarList):-
+    term_arg(Call,ArgNbr,Arg),
+    %%check_nonvar(Arg,['All arguments of the Python goal ',Call,' in ',Pred/2,' must be nonvar.']),
+	(Arg = =(A,B) ->    % checking for A = B as argument.
+	 VarList = [A=B|VL1],
+	 ArgNbr1 is ArgNbr-1,
+	 get_def_vars_1(ArgNbr1,Call,_Pred,PosArgNbr,VL1)
+    ;    VarList = [],PosArgNbr = ArgNbr).
+
+def_vars_to_dict(X,{}(Y)):-
+    def_vars_to_dict_1(X,Y).
+%
+def_vars_to_dict_1([A=B],A:B):- !.
+def_vars_to_dict_1([A=B|T],','(A:B,T1)):-
+    def_vars_to_dict_1(T,T1).
+%
+%options_to_dict(X,{}(Y)):-
+%    options_to_dict_1(X,Y).
+
+%options_to_dict_1([H],H):- !.
+%options_to_dict_1([Term|T],','(Functor:Arg,T1)):-
+%    Term =.. [Functor,Arg],
+%    options_to_dict_1(T,T1).
+
+%cfa - this command is here because of a bug involving loading .xwams - calls to putenv/0 do not work from them
+%:- (path_sysop(rm,'./janus/ld_pymod.xwam') -> true ; true) .
+
+%-------------------------------------------------
+
+check_installation :-
+	catch(\+ janus_info:janus_info(support,yes),
+	      _,
+	      throw(error(existence_error(package,janus),
+                    context('Error: the XSB package Janus has not been configured - see the XSB manual, volume 2',_)))),
+	!,
+	throw(error(existence_error(package,janus),
+                    context('Error: the package Janus has not been configured - see the XSB manual, volume 2',_))).
+check_installation.
+
+py_free(Obj):-
+    (Obj = pyObj(_) ->
+	 free_python_object_int(Obj)
+      ;  abort(['Argument for free_python_object/1 is not a Python object: ',Obj]) ).
+
+janus_python_version(PYTHON_BIN_QUOTED).
+
+%-------------- From jns_utils.P -------------
+
+items(PYDICT_PROLOG(Items),Items).
+
+keys(Dict,Keys):-
+   Dict = PYDICT_PROLOG(List),!,
+   setof(Key,Val^member(PYTUP_PROLOG(Key,Val),List),Keys).
+
+key(Dict,Key):-
+    Dict = PYDICT_PROLOG(List),!,
+	member(PYTUP_PROLOG(Key,_Val),List).
+
+%:- import pp_py/1 from pp_py.
+
+values(Dict,List,Val):-
+     is_list(List),
+     List = [Key],!,
+    values(Dict,Key,Val).
+values(Dict,List,Val):- 
+    is_list(List),
+    List = [Key|Rest],!,
+    values(Dict,Key,Dict1),
+    values(Dict1,Rest,Val).
+values(Dict,Key,Val):-
+    Dict = PYDICT_PROLOG(List),
+%    pp_py(List),
+    (nonvar(Key) -> 
+	    memberchk(PYTUP_PROLOG(Key,Val),List)
+	 ; member(PYTUP_PROLOG(Key,Val),List)).
+	 
+obj_dict(Obj,Dict):-
+    py_dot(Obj,'__dict__',Dict).
+
+obj_dir(Obj,Dir):-
+    py_dot(Obj,'__dir__'(),Dir).
+
+:- import pyObj/1 from usermod.
+py_call(pyObj(O):Call,Ret):- !,
+    py_dot(pyObj(O),Call,Ret).
+py_call(Mod:Call,Ret):-
+    writeln(mod(Mod)),
+    (structure(Call) -> 
+	 py_func(Mod,Call,Ret)
+     ;   py_dot(Mod,Call,Ret)).
+
+py_call(pyObj(O):Call,Ret,Opts):- !,
+    writeln(found_structure),
+    py_dot(pyObj(O),Call,Ret,Opts).
+py_call(Mod:Call,Ret,Opts):- 
+    (structure(Call) -> 
+	 py_func(Mod,Call,Ret,Opts)
+     ;   py_dot(Mod,Call,Ret,Opts)).
+
+end_of_file.
+
+%py_iter(Mod,Func,Return):-
+%    get_def_vars(Call,PosArgNbr,Dict),
+%    py_get_iter(Mod,Func,Def_vars,Iter),
+%    py_iter_1(Iter,Return).
+
+%pyfunc(Mod,Func,Def_vars,Ret):-
+%    get_def_vars(Call,PosArgNbr,Dict1),
+%    (Dict1 == {}()-> Dict = 0 ; true),
+%    pyfunc_1(Mod,Func,Dict,Ret).
+
+%pyfunc_1(Mod,Func,Dict,Ret):- 
+%    pyfunc_int(Mod,Func,Dict,0,Ret).
+

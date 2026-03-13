@@ -235,8 +235,11 @@ char *expand_filename(char *filename)
     return rectify_pathname(aux_filename, absolute_filename);
   } else {
     dummy = getcwd(aux_filename2, MAXPATHLEN-1);
-    snprintf(aux_filename,MAXPATHLEN, "%s%c%s", aux_filename2, SLASH, filename);
+    snprintf(aux_filename,MAXPATHLEN, "%s%c%s", aux_filename2, SLASH, *filename);
+    // CFA is this a BUG 250612
     return rectify_pathname(aux_filename, absolute_filename);
+    // possible correction
+    // return rectify_pathname(aux_filename, absolute_filename);
   }
   SQUASH_LINUX_COMPILER_WARN(dummy) ; 
 #endif

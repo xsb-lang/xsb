@@ -29,6 +29,7 @@
 :- export '_$attv_int'/2, '_$goal_int'/2, '_$keyboard_int'/2,
    '_$thread_int'/2, '_$lazy_reeval_int'/2, '_$timer_int'/2.
 :- export break_for_tripwires/1.
+:- export call_query/1 .
 
 :- import [] / 0 from usermod.	% just to make usermod typed "module"
 :- import assert/1, retract/1 from assert.

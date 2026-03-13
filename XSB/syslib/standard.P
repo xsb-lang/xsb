@@ -378,7 +378,11 @@ get_char(Char):-
 	(Code == -1 -> 
 	    Char = Code
 	  ; atom_codes(Char,[Code])).
-
+:- mode unget_char(+,+).
+%ISO
+unget_char(S_or_A,C) :-
+	check_open_stream_or_alias(S_or_A,unget_char/2,1,output,Str),
+	file_unget_char(Str,C).
 :- mode get_code(+,?).
 %ISO
 get_code(S_or_A,C) :- 

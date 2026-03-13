@@ -37,28 +37,43 @@
 
 #define AtmDBGLOG         '_$_$_dbg_log'
 #define TRACELOGPRED      xsb_tracelog
-#define TRACEGOALSTACK    '_$_$xsb_backtrace_stack'
-#define INITIALGOALSTACK  []
+#define TRACELEVELSTACK    '_$_$xsb_backtrace_stack'
+#define TRACECALLSTACK     '_$_$xsb_backtrace_call_stack'
+%#define TRACECODEPOSSTACK  '_$_$xsb_backtrace_codepos_stack'
+#define INITIALLEVELSTACK  []
 #define INITIALCALLSTACK  []
+%#define INITIALCODEPOSSTACK  []
 
-#define CURRENTLYTRACING    '_$_$_currently_tracing'
+:- import db_enter_pred/3 from usermod.
+:- import db_about_to_call/3 from usermod.
+:- import db_clause_succeeded/3 from usermod.
+:- import db_clause_retry/3 from usermod.
+:- import db_fail/3 from usermod.
+:- import db_retry/3 from usermod.
+
+%:- dynamic db_enter_pred/3.
 
 :- dynamic
-	TRACEGOALSTACK/2,
-	CURRENTLYTRACING/1.
-:- mode_on_success(TRACEGOALSTACK(+,+)).
-:- mode_on_success(CURRENTLYTRACING(+)).
-
-:- dynamic
+	TRACELEVELSTACK/2,
 	TRACECALLSTACK/2 .
+	%TRACECODEPOSSTACK/2 .
+:- mode_on_success(TRACELEVELSTACK(+,+)).
 :- mode_on_success(TRACECALLSTACK(+,+)).
-
+%:- mode_on_success(TRACECODEPOSSTACK(+,+)).
 
 :- set_inthandler('_$deb_spy'(_), MYSIG_SPY),
    set_inthandler('_$deb_trace'(_), MYSIG_TRACE).
 
+:- dynamic prolog_frame_attribute/3 .
 
 :- read_debugger_data.
+
+:- dynamic done/1.
+:- dynamic skipStartLevel/1.
+
+%% DUMMY
+set_breakpoint(File, Line, Col, Id) :- 
+	standard:writeln(STDMSG,set_breakpoint(File, Line, Col, Id)) .
 
 read_debugger_data :- '_$_debugger_data_loaded', !.
 read_debugger_data :- 
@@ -85,34 +100,67 @@ initialize_IO_streams :-
 
 /* -- tracing flags setting  -------------------------------------- */
 
-nodebug :- stat_set_flag(DEBUG_ON,0),		        % debug_on = 0
-	stat_set_flag(SKIPPING,0),
-	stat_set_flag(QUASI_SKIPPING,0).
-piltrace :- stat_set_flag(PIL_TRACE,1), hitrace.	% pil level tracing 
-hitrace :- stat_set_flag(HITRACE,1),debug.		% call level sim trace
+piltrace :- stat_set_flag0(PIL_TRACE,1), hitrace.	% pil level tracing 
+hitrace :- stat_set_flag0(HITRACE,1),debug.		% call level sim trace
 nosimtrace :-
-	stat_set_flag(HITRACE,0), 
-	stat_set_flag(PIL_TRACE,0).	    	       % undo the above two
-%trace_stack_max :- stat_set_flag(TRACE_STA,1), debug.  % record max space usage
-%notrace_stack_max :- stat_set_flag(TRACE_STA,0).       % undo above
+	stat_set_flag0(HITRACE,0), 
+	stat_set_flag0(PIL_TRACE,0).	    	       % undo the above two
+%trace_stack_max :- stat_set_flag0(TRACE_STA,1), debug.  % record max space usage
+%notrace_stack_max :- stat_set_flag0(TRACE_STA,0).       % undo above
 dump :- ll_write('dump not implemented yet').
 
+:- import (:-)/2 from usermod.
+
+db_call(Call) :- 
+    Call =.. [Pred|_],
+	basics:member([
+	db_enter_pred,
+	db_about_to_call,
+	db_clause_succeeded,
+	db_clause_retry,
+	db_fail,
+	db_retry],Pred) .
+
 trace :-
-	init_goalstack,
-	init_callstack,
 	debug,
-	stat_set_flag(TRACE,1). % set trace flag on
+	assert((db_enter_pred(Call,Pos,Vars) :- ll_writeln(db_enter_predCALL(Call,Pos,Vars)))),
+	assert((db_about_to_call(Call,Pos,Vars) :- ll_writeln(db_about_to_callCALL(Call,Pos,Vars)))),
+	assert((db_clause_succeeded(Call,Pos,Vars) :- ll_writeln(db_clause_succeededCALL(Call,Pos,Vars)))),
+	assert((db_clause_retry(Call,Pos,Vars) :- ll_writeln(db_clause_retryCALL(Call,Pos,Vars)))),
+	assert((db_fail(Call,Pos,Vars) :- ll_writeln(db_failCALL(Call,Pos,Vars)))),
+	assert((db_retry(Call,Pos,Vars) :- ll_writeln(db_retryCALL(Call,Pos,Vars)))),
+	ll_writeln('about to trace'),
+	trace2(true) .
+% call this directly when you don't want to re-init the stacks (e.g. when stopping leaping)
+trace2(DoInitStacks) :-
+	stat_flag_enhanced(TRACE,Flag),
+	(DoInitStacks
+	->	init_levelstack,
+		init_callstack
+	;	true),
+	%init_codeposstack,
+	stat_set_flag0(TRACE,1) .
+
 notrace :-                      %% Added by MK 10/10/2013
-	stat_flag(TRACE,F),	% if trace flag off
-	F =:= 0,
+	stat_flag_enhanced(TRACE,0),	% if trace flag off
+	/*
+	retractall(db_enter_pred(_,_,_)) .
+	retractall(db_about_to_call(_,_,_)) . 
+	retractall(db_clause_succeeded(_,_,_)) .
+	retractall(db_clause_retry(_,_,_)) . 
+	retractall(db_fail(_,_,_)) . 
+	retractall(db_retry(_,_,_)) . 
+	*/
 	!.
 notrace :-
-	stat_set_flag(TRACE,0),	% set trace flag off
+	stat_set_flag0(TRACE,0),	% set trace flag off
 	make_trace_interactive,
+	ll_writeln('notraceBEGIN'),
 	ll_flush,
 	nodebug,		% ??dsw added, (no load msgs)
-	clear_goalstack,
-	clear_callstack.
+	clear_levelstack,
+	clear_callstack .
+	%clear_codeposstack .
 %% dumps trace into a file
 :- mode trace(+).
 trace(File) :-
@@ -147,7 +195,6 @@ debug_ctl(prompt, off)   :- !, leash([]).
 debug_ctl(prompt, on) :- !, leash(['Call','Exit','Redo','Fail']).
 debug_ctl(leash, L)      :- is_list(L), !, leash(L).
 debug_ctl(show, L)       :- is_list(L), !, show(L).
-
 debug_ctl(profile, off)  :-
 	!,
 	retractall('_$_deb_cputime_stack'(_)).
@@ -214,222 +261,131 @@ debug_ctl(X,Y) :-
 	abort(('Invalid trace control option `', X,
 		''' or bad option value `', Y, '''')).
 
-
-cputime_stack(X) :- '_$_deb_cputime_stack'(X), is_list(X).
-set_cputime_stack(L) :- 
-	retractall('_$_deb_cputime_stack'(_)),
-	assert('_$_deb_cputime_stack'(L)).
-
-push_cputime :- 
-	cputime_stack(Rest), !,
-	cputime(T), L = [T|Rest],
-	set_cputime_stack(L).
-push_cputime.
-
-%% return cpu time spent
-pop_cputime(_CallNum,_CallType,Time) :-
-	var(Time),
-	cputime_stack([H|Rest]),
-	!,
-	cputime(T),
-	set_cputime_stack(Rest),
-	Time is T-H.
-
-%% print cpu time spent
-pop_cputime(CallNum,CallType,print) :-
-	cputime_stack([H|Rest]),
-	!,
-	cputime(T),
-	set_cputime_stack(Rest),
-	deb_writepref(cpu),
-	ll_write(' ('),ll_write(CallNum),ll_write(') '),
-	ll_write(CallType), ll_write(' cpu time: '),
-	Delta is T-H,
-	ll_write(Delta), ll_nl.
-%% just push the stack up
-pop_cputime(_CallNum,_CallType,noprint) :-
-	cputime_stack([_H|Rest]),
-	!,
-	set_cputime_stack(Rest).
-pop_cputime(_CallNum,_CallType,_).
-
-init_goalstack :-
-	retractall(TRACEGOALSTACK(_,_)),
-	assert(TRACEGOALSTACK(0,INITIALGOALSTACK)).
-
-clear_goalstack :-
-	retractall(TRACEGOALSTACK(_,_)).
-
-%% this is exported
-:- mode trace_goalstack(?,?).
-trace_goalstack(Depth,Stack) :- TRACEGOALSTACK(Depth,Stack).
-
-
-push_goalstack(CallNum) :-
-	!,
-	trace_goalstack(Len,Stack),
-	Len1 is Len+1,
-	Stack1 = [CallNum|Stack],
-	clear_goalstack,
-	assert(TRACEGOALSTACK(Len1,Stack1)).
-push_goalstack(_).
-
-%% search for goal in the stack and pop everything above it
-%% maybe an overkill
-pop_goalstack(CallNum) :-
-	!,
-	trace_goalstack(Len,Stack),
-	pop_goalstack(CallNum,Len,Stack).
-pop_goalstack(_).
-
-%% if didn't find the goal in stack, nothing is popped
-pop_goalstack(_CallNum,_Len,INITIALGOALSTACK) :- !.
-pop_goalstack(_CallNum,0,_) :- !.  %% just a precaution
-pop_goalstack(CallNum,Len,[CallNum|Stack]) :-
-	!,
-	clear_goalstack,
-	Len1 is Len-1,
-	assert(TRACEGOALSTACK(Len1,Stack)).
-pop_goalstack(CallNum,Len,[_|Stack]) :-
-	Len1 is Len-1,
-	pop_goalstack(CallNum,Len1,Stack).
-
-init_callstack :-
-	retractall(TRACECALLSTACK(_,_)),
-	assert(TRACECALLSTACK(0,INITIALCALLSTACK)).
-
-clear_callstack :-
-	retractall(TRACECALLSTACK(_,_)).
-
-%% this is exported
-:- mode trace_callstack(?,?).
-trace_callstack(Depth,Stack) :- TRACECALLSTACK(Depth,Stack).
-
-push_callstack(CallNum) :-
-	%debug_logging_queriable_trace(on),
-	!,
-	trace_callstack(Len,Stack),
-	Len1 is Len+1,
-	Stack1 = [CallNum|Stack],
-	clear_callstack,
-	assert(TRACECALLSTACK(Len1,Stack1)).
-push_callstack(_).
-
-%% search for goal in the stack and pop everything above it
-%% maybe an overkill
-pop_callstack(CallNum) :-
-	%debug_logging_queriable_trace(on),
-	!,
-	trace_callstack(Len,Stack),
-	pop_callstack(CallNum,Len,Stack).
-pop_callstack(_).
-
-%% if didn't find the goal in stack, nothing is popped
-pop_callstack(_CallNum,_Len,INITIALCALLSTACK) :- !.
-pop_callstack(_CallNum,0,_) :- !.  %% just a precaution
-pop_callstack(CallNum,Len,[CallNum|Stack]) :-
-	!,
-	clear_callstack,
-	Len1 is Len-1,
-	assert(TRACECALLSTACK(Len1,Stack)).
-pop_callstack(CallNum,Len,[_|Stack]) :-
-	Len1 is Len-1,
-	pop_callstack(CallNum,Len1,Stack).
-
-
-%% Hide (don''t trace) inside the argument predicates
-user_hide([]).
-user_hide([P/A|T]) :-
-	assert('_$_deb_user_hidden'(P,A)),
-	user_hide(T).
-
-%% Unhide all
-user_unhide(X) :- var(X), retractall('_$_deb_user_hidden'(_,_)).
-%% Unhide specific pred/arity pairs
-user_unhide([]).
-user_unhide([P/A|T]) :-
-	retractall('_$_deb_user_hidden'(P,A)),
-	user_unhide(T).
-
-%% Show preds hidden by the user
-user_hidden(L) :- 
-	(setof(P/A, '_$_deb_user_hidden'(P,A), L) 
-	-> true 
-	; L = []).
-
-/* -- set debug on ------------------------------------------------ */
-
-debug :- stat_flag(DEBUG_ON, D),
-	(D =:= 0
-	 ->	stat_set_flag(INVOKE_NUM, 0),		% invoke_num = 1
-		stat_set_flag(SKIPPING, 0),		% skipping = 0
-		stat_set_flag(QUASI_SKIPPING, 0),	% quasi_skipping = 0
-		stat_set_flag(DEBUG_ON, 1)		% debug_on = 1
-	 ;	true
-	).
-
-/* note: skipping implies quasi_skipping */
-
-/* -- check debugging status -------------------------------------------*/
-
-debugging :- 
-    ll_write('  Debugging:   '), stat_flag(DEBUG_ON,X1), ll_write(X1), ll_nl,
-    ll_write('  Tracing:     '), stat_flag(TRACE,X2), ll_write(X2), ll_nl,
-    ll_write('  Hi Tracing:  '), stat_flag(HITRACE,X3), ll_write(X3), ll_nl,
-    ll_write('  PIL Tracing: '), stat_flag(PIL_TRACE,X4), ll_write(X4), ll_nl,
-%    ll_write('  StackTracing:'), stat_flag(TRACE_STA,X5), ll_write(X5), ll_nl,
-    ll_write('  Skipping:    '), stat_flag(SKIPPING,X6), ll_write(X6), ll_nl,
-    ll_write('  Q-Skipping:  '),
-    stat_flag(QUASI_SKIPPING,X7), ll_write(X7), ll_nl,
-    ll_write('  Hide level:  '), stat_flag(HIDE_STATE,H0), ll_write(H0), ll_nl.
-
 /* -- trace interrupt handler ------------------------------------------ */
 
 :- mode '_$deb_trace'(?).
 
 '_$deb_trace'(Call) :-
-	Call =.. [P|_], 
-	(P == ll_write) , ! .
+	Call =.. [P|_],
+	P == stat_set_flag2,
+	get_psc_info(Call, PSC, _P, A),
+	basic_call(0,PSC,Call), ! .
 
 '_$deb_trace'(Call) :-
-	%%ll_write(trace(Call)),ll_nl,
-    (   callable(Call)
-	->  stat_flag(QUASI_SKIPPING, S),	% S = quasi_skipping
+	%ll_flush,
+	(Call =.. [P|_],
+	(P == ll_write ; P == ll_writeln ; P == ll_flush ; P == ll_writeq ; P == ll_nl; P == stat_flag_enhanced ; P == stat_set_flag0
+	;	P == wrote
+	;	P == file_write
+	;	P == xsb_stream_lock
+	; 	P == copy_term
+	; 	P == get_codepos
+	%;	P == trace_codeposstack; P == pop_codeposstack; P == push_codeposstack
+	;	P == trace_levelstack; P == pop_levelstack; P == push_levelstack
+	;	P == trace_callstack; P == pop_callstack; P == push_callstack
+	;	P == prolog_frame_attribute
+	;	P == xsb_stream_lock
+	;	P == trace2)), ! ,
+	stat_flag(HIDE_STATE,H),
+	stat_set_flag(HIDE_STATE,1),
+	%%%ll_writeln(deb_trace_stat_flag(Call,HIDE_STATE,H)),
+	get_psc_info(Call, PSC, _P, A),
+	/*
+	((P \== ll_writeln, P \== file_write,P \== xsb_stream_lock, P \== wrote, P \== stat_set_flag0, P \== stat_flag_enhanced)
+	->	ll_writeln('_$deb_trace0'(Call)),
+		ll_flush
+	;	true),
+	*/
+	(basic_call(0,PSC,Call)
+	->	stat_set_flag(HIDE_STATE,H)
+	;	ll_writeln('_$deb_traceFAILED'(Call))), ! .
+
+	/*
+	((P \== ll_writeln, P \== file_write,P \== xsb_stream_lock, P \== wrote, P \== stat_set_flag0, P \== stat_flag_enhanced)
+	->	ll_writeln('_$deb_traceSkip'(Call)),
+		ll_flush
+	;	true)
+	*/
+
+%used to handle errors
+'_$deb_trace'(Call) :-
+	stat_flag_enhanced(HIDE_STATE,H),
+	%stat_set_flag0(HIDE_STATE,1),
+	Call =.. [call_c|[CallLs]],
+	CallLs =.. [',',see(_),_],
+	ll_writeln('_$deb_traceErr'(Call)),ll_flush,
+	notrace,
+	%ll_writeln('about to call'),ll_flush,
+	%get_psc_info(Call, PSC, P, A),
+	%basic_call(0,PSC,Call),
+	call(Call),
+	%ll_writeln('_$deb_trace1END'(Call)),ll_flush,
+	stat_set_flag0(HIDE_STATE,H) .
+	%error_handler:default_error_handler(_B) , ! .
+
+'_$deb_trace'(Call) :-
+	ll_writeln('_$deb_trace'(Call,Dum)),
+	update_vscode(Call),	
+	(   callable(Call)
+	->  stat_flag_enhanced(QUASI_SKIPPING, S),	% S = quasi_skipping
 	    get_psc_info(Call, PSC, P, A), % P-pred name, A- arity
+		psc_type(PSC, T),
+		ll_writeln(psc_type(PSC, T)),
 	    %% set_print_control is needed here too, if is_xpar_call 
 	    %% predicates are used to control printing
 	    set_print_control(P,A,_),
 	    (	is_xpar_call(P,A)
-	    ->	term_arg(Call,1,Ncall), 
+	    ->	ll_writeln(xpar(Call)),
+			term_arg(Call,1,Ncall), 
 			'_$deb_trace'(Ncall)
 	    ;	Call = '_$load_undef'(Ncall)
-	    ->	'_$deb_trace'(Ncall)
+	    ->	ll_writeln(load_undef(Call)),
+			'_$deb_trace'(Ncall)
 		; 	must_load(PSC,Call)
-		-> 	(test_loaded(PSC,Call) 
-			-> '_$deb_trace'(Call)
+		-> 	ll_writeln(must_load(Call)),
+			(test_loaded(PSC,Call) 
+			-> 	ll_writeln(test_loaded(Call)),
+				'_$deb_trace'(Call)
 			;	notrace,
 				xsb_backtrace(BT),  % no usermod file to load!
 				throw(error(existence_error(predicate,Call),context([],BT))) )
 	    ;	hide_this_show(P,A)
-	    ->	basic_call(0,PSC,Call) % and turn tracing back on
+	    ->	ll_writeln(basic_call1(0,Call)),
+			basic_call(0,PSC,Call) % and turn tracing back on
 	    ;	hide_this_hide(P,A)
-	    ->	basic_call(1,PSC,Call) % and leave tracing off
+	    ->	ll_writeln(basic_call2(1,Call)),
+			basic_call(1,PSC,Call) % and leave tracing off
 	    ;	show_this_hide_call(P,A)
-	    ->	stat_flag(INVOKE_NUM,N),
-			N1 is N+1, stat_set_flag(INVOKE_NUM,N1), % invoke_num++
+	    ->	ll_writeln(show_this_hide_call(Call)),
+			stat_flag_enhanced(INVOKE_NUM,N),
+			N1 is N+1, stat_set_flag0(INVOKE_NUM,N1), % invoke_num++
 			(S=\=0
-			->  basic_call(1,PSC,Call) % skipping/quasi_skipping, notrace
+			->  ll_writeln(basic_call3(1,Call)),
+			    basic_call(1,PSC,Call) % skipping/quasi_skipping, notrace
 			;   deb_enterpred(N, PSC, Call, intrace, 1))
-	    ;	stat_flag(INVOKE_NUM,N),
-			N1 is N+1, stat_set_flag(INVOKE_NUM,N1), % invoke_num++
+	    ;	stat_flag_enhanced(INVOKE_NUM,N),
+			N1 is N+1, stat_set_flag0(INVOKE_NUM,N1), % invoke_num++
+			% re-test skipping
+			stat_flag_enhanced(QUASI_SKIPPING, S),
+			%old skipping logic 
 			(S=\=0
-			->  basic_call(0,PSC,Call) % skipping or quasi_skipping 
-			;   deb_enterpred(N, PSC, Call, intrace, 0)))
-	;   ll_write('++Error[XSB/Runtime/P]: '), % maybe call error?
+			->  ll_writeln(basic_call4(0,Call)),
+			    basic_call(0,PSC,Call) % skipping or quasi_skipping 
+			;   ll_writeln(call_deb_enterpred(N, PSC, Call, intrace, 0)),
+				deb_enterpred(N, PSC, Call, intrace, 0)))
+	;	ll_write('++Error[XSB/Runtime/P]: '), % maybe call error?
 	    ll_write(Call),
 	    ll_write(' is not callable as a goal.'),
 	    ll_nl,
-	    fail).
+	    fail),		
+	% the culprit preventing the trace functionality for usermod:q(A,B,C)
+	% i added the stat_set_flag to repair the damage
+	%stat_set_flag0(HIDE_STATE,1),
+	(Call =.. ['_$call'|_]
+	->	debugger:trace2(false) ; true),
+	ll_writeln('_$deb_traceEND'(Call)) ,
+	stat_set_flag0(HIDE_STATE,0) .
+
 
 %% trace this call, but hide all embedded calls
 %% Standard preds, except those in trace_standard_predicate
@@ -464,19 +420,19 @@ test_loaded(PSC,Call) :-
 
 :- mode '_$deb_spy'(?).
 '_$deb_spy'(Call) :-
-	%%ll_write(spy(Call)),ll_nl,
+	ll_writeln('_$deb_spyBEGIN'(Call)),
 	%% P-pred name, A- arity
 	get_psc_info(Call, PSC, _P, _A),
 	(must_load(PSC,Call)
 	->  '_$deb_spy'(Call)
-	;   stat_flag(INVOKE_NUM,N),N1 is N+1,
-	    stat_set_flag(INVOKE_NUM,N1), % invoke_num++
-	    stat_flag(SKIPPING, S),	% S = skipping
+	;   stat_flag_enhanced(INVOKE_NUM,N),N1 is N+1,
+	    stat_set_flag0(INVOKE_NUM,N1), % invoke_num++
+	    stat_flag_enhanced(SKIPPING, S),	% S = skipping
 	    psc_spy(PSC, K),
 	    (	S =:= 0, 
 			(K=:=128 ; K=:=192, indeed_spy(Call))
 	    ->	%% Not skipping
-			stat_set_flag(TRACE, 1),
+			stat_set_flag0(TRACE, 1),
 			deb_enterpred(N,PSC,Call,inspy, 0)
 	    ;	basic_call(0,PSC,Call))) . % skipping
 
@@ -504,100 +460,155 @@ set_print_control(Pred, Arity, _) :-
 	(trace_this_print(Pred, Arity)   -> restore_shown ; true),
 	(trace_this_noprint(Pred, Arity) -> show_nothing  ; true).
 
-
 indeed_spy(Call) :- \+ (\+ ('_b_SPY_condition'(Call))).
 
 /* main tracing interpreter-------------------------------------------*/
 
 deb_enterpred(N,PSC,Call,Spy,Tr) :-
+	(push_stacks(N,Call) ; 	pop_stacks(N,Call), fail),
+	stat_flag_enhanced(VSCODE_DEBUG, 1),
+	ll_writeln(deb_enterpredBEGIN(N,PSC,Call,Spy,Tr)),
+	get_psc_info(Call, PSC2, P, A), % PSC arg must be unbound
 	conset('_$_verbose_skip_current_callno', N),
-	(N==0 ->
-	    %% New top-level goal
-	    retractall(CURRENTLYTRACING(_)),
-	    gensym(id,CallId),
-	    init_goalstack,
-		init_callstack,
-	    assert(CURRENTLYTRACING(CallId))
-	; 
-		(CURRENTLYTRACING(CallId) -> 
-			true
-		; 
-			CallId = '???',  %% happens when errors are thrown
-	    	assert(CURRENTLYTRACING(CallId)) )),
-	push_goalstack(N),
-	push_callstack(Call),
-	deb_traceget(N,Spy,'Call',Call,_),
-	push_cputime,		% push cpu time on the stack
-	(   basic_call(Tr,PSC,Call),
-	    %% Call succeded
-	    (stat_set_flag(HIDE_STATE,1),      % hide_state
-			stat_set_flag(QUASI_SKIPPING, 0),  % quasi_skipping = 0
-			stat_set_flag(SKIPPING, 0),        % skipping = 0
+
+	(skipStartLevel(SkipStartLevel)
+	->	stat_set_flag(QUASI_SKIPPING, 1),  % quasi_skipping = 0
+		stat_set_flag(SKIPPING, 1),
+		retractall(skipStartLevel(SkipStartLevel)),
+		ll_writeln(skipStart(Call,SkipStartLevel))
+	;	true),        % skipping = 0
+	
+	(   %push_stacks(N,Call),
+		print_frame_attributes(_,_),
+		ll_writeln(deb_PRECALL((N,PSC,Call,Spy,Tr))),
+		deb_traceget(N,Spy,'Call',Call,_),!,
+		basic_call(Tr,PSC,Call),
+	    %% Call succeeded
+	    (	stat_set_flag0(Call,1,HIDE_STATE,1),      % hide_state
+			(stat_flag_enhanced(SKIPPING, 1)
+			->
+				stat_set_flag(QUASI_SKIPPING, 0),  % quasi_skipping = 0
+				stat_set_flag(SKIPPING, 0),        % skipping = 0
+				ll_writeln(skipStop(Call))
+			; 	true),
 			(still_displaying(Spy) 
-			-> conset('_$_verbose_skip_current_callno', N),
-			    pop_goalstack(N),
-				pop_callstack(Call),
-		    	deb_traceget(N,Spy,'Exit',Call,_),
-		    	(N==0
-				->	init_goalstack,
-					init_callstack,
-					retractall(CURRENTLYTRACING(_))
-		    	; true),
+			-> 	ll_writeln(deb_enterpredEXIT((N,PSC,Call,Spy,Tr,'Exit'))),
+				conset('_$_verbose_skip_current_callno', N),
+			    deb_traceget(N,Spy,'Exit',Call,_),
+				(N==0 -> retractall(CURRENTLYTRACING(_)) ; true),
 		    	restore_leash % restore old leash after Exit
 			;   true ),
-			stat_set_flag(HIDE_STATE,0)       % un-hide_state
+			ll_writeln(gothere),
+			stat_set_flag0(HIDE_STATE,0)       % un-hide_state
 	    ;	%% Redo
-			stat_set_flag(HIDE_STATE,1),      % hide_state
+			ll_writeln(deb_enterpredREDO((N,PSC,Call,Spy,Tr,'Redo'))),
+			% we now let the user choose what to do next at a Redo backtrack using db_clause_retry
+			% so don't enter the Redo code at all
+			stat_set_flag0(Call,2,HIDE_STATE,1),      % hide_state
 			(   still_displaying(Spy) ->  
 				conset('_$_verbose_skip_current_callno', N),
-		    	assert(CURRENTLYTRACING(CallId)),
-		    	deb_traceget(N,Spy,'Redo',Call,_),
-		    	push_goalstack(N),
-				push_callstack(Call),
-		    	push_cputime   % push cpu time on the stack, if on
+		    	deb_traceget(N,Spy,'Redo',Call,_)
 			;   true),
-			get_psc_info(Call,_,P,A),
 			show_this_hide_call(P,A),         % fail keeping state hidden
-			stat_set_flag(HIDE_STATE,0),      % un-hide_state
+			%% note: the debugger state is hidden if we do not execute this line.  why?
+			stat_set_flag0(HIDE_STATE,0),      % un-hide_state
 			fail )
 	;   
 	    %% Call failed
-	    stat_set_flag(HIDE_STATE,1),     	   % hide_state
-	    stat_set_flag(QUASI_SKIPPING, 0), 	   % skipping = 0
-	    stat_set_flag(SKIPPING, 0),     	   % quasi_skipping=0
+		ll_writeln(deb_enterpredFAIL((N,PSC,Call,Spy,Tr,'Fail'))),
+	    stat_set_flag0(Call,3,HIDE_STATE,1),     	   % hide_state
+		stat_set_flag(QUASI_SKIPPING, 0),  % quasi_skipping = 0
+		stat_set_flag(SKIPPING, 0),        % skipping = 0   	   
 	    (still_displaying(Spy) ->	           % if still tracing/debugging
 	    	conset('_$_verbose_skip_current_callno', N),
-			pop_goalstack(N),
-			pop_callstack(Call),
 			deb_traceget(N,Spy,'Fail',Call,C2),
-			(N==0 ->
-		    	init_goalstack,
-				init_callstack,
-		    	retractall(CURRENTLYTRACING(_))
-			; true ),
 			restore_leash, % restore the old leash after Fail
-			(C2=:=CH_r ->	    	    	   % r: retry; else just fail 
-				stat_set_flag(INVOKE_NUM, N),  % reset call number  
+			(fail, C2=:=CH_r ->	    	    	   % r: retry; else just fail 
+				stat_set_flag0(INVOKE_NUM, N),  % reset call number  
 		    	deb_retry(Call,Spy)
 			;   
-				stat_set_flag(HIDE_STATE, 0), fail)
-	    ;	stat_set_flag(HIDE_STATE, 0), fail) ).
+				ll_writeln(deb_enterpredFAIL2((N,PSC,Call,Spy,Tr))),
+				stat_set_flag0(HIDE_STATE, 0), fail)
+	    ;	%pop_stacks(N,Call),
+			stat_set_flag0(HIDE_STATE, 0)) ) .
 
-still_displaying(Spy) :-
-	stat_flag(TRACE, Tracing),
-	(Tracing=\=0 ->	
-		true
-	;	stat_flag(DEBUG_ON, Debugging),
-		(Debugging=\=0
-		 ->	Spy=inspy) ).
 
-/* retry recursive call-------------------------------------------------*/
-
+%% retry recursive call
 deb_retry(Call,inspy)   :- !, '_$deb_spy'(Call).
 deb_retry(Call,intrace) :- '_$deb_trace'(Call).
 
+still_displaying(Spy) :-
+	stat_flag_enhanced(TRACE, Tracing),
+	(Tracing=\=0 ->	
+		true
+	;	stat_flag_enhanced(DEBUG_ON, Debugging),
+		(Debugging=\=0
+		 ->	Spy=inspy) ).
 
-%% produce a log
+/* -- hiding specific predicates  -------------------------------------- */
+
+%% Hide (don''t trace) inside the argument predicates
+user_hide([]).
+user_hide([P/A|T]) :-
+	assert('_$_deb_user_hidden'(P,A)),
+	user_hide(T).
+
+%% Unhide all
+user_unhide(X) :- var(X), retractall('_$_deb_user_hidden'(_,_)).
+%% Unhide specific pred/arity pairs
+user_unhide([]).
+user_unhide([P/A|T]) :-
+	retractall('_$_deb_user_hidden'(P,A)),
+	user_unhide(T).
+
+%% Show preds hidden by the user
+user_hidden(L) :- 
+	(setof(P/A, '_$_deb_user_hidden'(P,A), L) 
+	-> true 
+	; L = []).
+
+%% trace this call, but hide all embedded calls
+%% Standard preds, except those in trace_standard_predicate
+%% Also, user-specified preds in show_this_hide/2.
+show_this_hide_call(P,A) :- trace_standard_predicate(P,A), !, fail.
+show_this_hide_call(P,A) :- standard_symbol(P,A,_), !.
+%% show_this_hide is constructed dynamically
+show_this_hide_call(P,A) :- show_this_hide(P,A), !.
+%% Preds hidden by the user
+show_this_hide_call(P,A) :- '_$_deb_user_hidden'(P,A).
+
+/* -- set debug on ------------------------------------------------ */
+
+debug :- stat_flag_enhanced(DEBUG_ON, D),
+	ll_writeln(dd1(D)),
+	(D =:= 0
+	 ->	stat_set_flag0(INVOKE_NUM, 0),		% invoke_num = 1
+	 	ll_writeln(dd2),
+		stat_set_flag0(SKIPPING, 0),		% skipping = 0
+		ll_writeln(dd3),
+		stat_set_flag0(QUASI_SKIPPING, 0),	% quasi_skipping = 0
+		ll_writeln(dd4),
+		stat_set_flag0(DEBUG_ON, 1)		% debug_on = 1
+	 ;	true
+	),
+	stat_flag_enhanced(DEBUG_ON, D2),
+	ll_writeln(stat_set_flag0(D2)),
+	ll_writeln(dd1END(D2)).
+nodebug :- stat_set_flag0(DEBUG_ON,0),		        % debug_on = 0
+	stat_set_flag0(SKIPPING,0),
+	stat_set_flag0(QUASI_SKIPPING,0).
+
+
+vscode :-
+	stat_set_flag0(VSCODE_DEBUG, 1),
+	ll_writeln('vscode set') .
+novscode :- 
+	stat_set_flag0(VSCODE_DEBUG, 0),
+	ll_writeln('vscode cleared') .
+
+/* note: skipping implies quasi_skipping */
+
+%% produce a log LOGGING
 deb_traceget(N,Spy,Type,Call,C) :-
 	debug_logging_queriable_trace(on),
 	!,
@@ -614,20 +625,10 @@ deb_traceget(N,Spy,Type,Call,C) :-
 	    ;  TracelogPredName = TRACELOGPRED),
 	    ll_writeq(TracelogPredName),
 	    ll_write('('),
-	    (CURRENTLYTRACING(CallId) -> true
-	    ; CallId = '!!!'),   %% should never happen
-	    trace_goalstack(Depth,Log),
+	    trace_levelstack(Depth,Log),
 	    (Log = [Parent|_] -> true
 	    ; Parent = top),
-	    ll_writeq(CallId), ll_write(', '),       %% call Id
-	    ll_write(N), ll_write(', '),             %% call number
-	    ll_writeq(Type), ll_write(', '),         %% port type: Call/Exit/...
-	    ll_writeq(Parent), ll_write(', '),       %% Parent call of this call
-	    ll_writeq(Depth), ll_write(', '),        %% Depth of this call
-	    debug_display_call(Call), ll_write(', '), %% the actual call
-	    ll_write(Time),                          %% cpu time spent or 0
-	    ll_write(').'), 
-		ll_nl
+	    debug_display_call(Call), ll_write(', ') %% the actual call
 	; 
 		(Type == 'Exit' ; Type == 'Fail') -> 
 			pop_cputime(N,Type,_)
@@ -637,35 +638,749 @@ deb_traceget(N,Spy,Type,Call,C) :-
 
 %% Print the type of port, print prompt, get user input (via deb_prompt)
 deb_traceget(N,Spy,Type,Call,C) :-
+	ll_writeln(deb_tracegetBEGIN(N,Spy,Type,Call,C)),
 	%% P-pred name, A- arity
 	get_psc_info(Call, _PSC, P, A),
 	set_print_control(P,A,_),
 	(   shown(Type,Spy) ->  
 		((Type == 'Exit' ; Type == 'Fail') ->	
-			pop_cputime(N,Type,print) % pop cputime stack & print cpu time
+			true % pop_cputime(N,Type,print) % pop cputime stack & print cpu time
 	    ;	true),
-		%ll_write(' ('), ll_write(N), ll_write(') '),
-	    %ll_write(Type),ll_write(': '),
-	    %debug_display_call(Call),
-		debug_display_num_and_call(N,Spy,Type,Call),
+		(stat_flag_enhanced(VSCODE_DEBUG, 0)
+		-> display_num_and_call(N,Spy,Type,Call)
+		;	true),
 	    (Type == 'Exit', xwam_state(2,DelayReg), DelayReg =\= 0 -> 
-			ll_write(' - possibly undefined ')
+			print_undefined()
 	    ; true),
 		deb_prompt(N,Spy,Type,Call,C)
 	;   C = CH_NEWLINE,
 	    ((Type == 'Exit' ; Type == 'Fail') ->	
-			pop_cputime(N,Type,noprint)  % pop cputime stack & don''t print
+			true % pop_cputime(N,Type,noprint)  % pop cputime stack & don''t print
 	    ;	true)
 	),
-	set_print_control(P,A,Type).
+	set_print_control(P,A,Type),
+	ll_writeln(deb_tracegetEND(N,Spy,Type,Call,C)) .
 
-debug_display_num_and_call(N,Spy,Type,Call) :-
+display_num_and_call(N,Spy,Type,Call) :-
 	deb_writepref(Spy),
 	ll_write(' ('), ll_write(N), ll_write(') '),
     ll_write(Type),ll_write(': '),
-    debug_display_call(Call) .
+    display_call(Call) .
 
-debug_display_call(Call) :- 
+display_call(Call) :- (debug_display_call_hook(Hook)
+			    -> Invocation =.. [Hook, Call],
+				%% Prevent backtracking through 
+				%% the print function hook: succeed 
+				%% even if the print function doesn''t.
+				(call(Invocation) -> true; true)
+			    ; debug_logging_queriable_trace(on)
+			    -> ll_writeq(Call)
+			    ; ll_writeq(Call)
+			    ).
+
+db_pred_call(Call,Pred,Args) :-
+	Call =.. [Pred|Args], 
+	(	Pred = db_enter_pred
+	; 	Pred = db_about_to_call
+	;	Pred = db_clause_succeeded
+	;	Pred = db_clause_retry
+	;	Pred = db_retry
+	;	Pred = db_fail) .
+
+% send messages to VS Code to update its debugger client state
+update_vscode(Call) :-
+	ll_writeln(update_vscodeBEGIN(Call)),
+	(db_pred_call(Call,Pred,Args)
+	->	ll_writeln(update_vscode2(Call,CallP,Pos,VarLs)),
+		
+		/*
+		(LevelP > 0
+		->
+			Level is LevelP + 1,
+			FrameIdP = id(CallP,LevelP),
+			ll_writeln(update_vscode3(Level,LevelP,Call,CallP)),
+			print_frame_attributes(Level,Call),
+			get_filename(CallP,File),
+			ll_writeln(update_vscode4(Call,File)),
+			output_stack_frame(FrameIdP, LevelP, FrameIdP, Call, File, Pos, 0),!,
+			output_bindings(FrameIdP,FrameIdP,VarLs),
+			ll_writeln(update_vscodeEND(Level,Call))
+		;	% parent is db_call
+			true) 
+		*/
+
+		Args = [CallP,Pos,VarLs],
+		(CallP =.. [db_call|_]
+		->	true
+		;	trace_callstack(_,_),
+			trace_levelstack(Level,Stack),
+			FrameId = id(CallP,Level),
+			ll_writeln(update_vscode3(Level,Call,CallP)),
+			print_frame_attributes(Level,CallP),
+			get_filename(CallP,FileP),
+			ll_writeln(update_vscode4(Level,Call,FileP)),
+			output_stack_frame(FrameId, Level, FrameId, CallP, FileP, Pos, 0),!,
+			output_bindings(FrameId,FrameId,VarLs))
+	;	true),
+	ll_writeln(update_vscodeEND(Level,Call)) .
+
+deb_prompt(N,Spy,Type,Call,C) :-
+	ll_writeln(deb_promptBEGIN(N,Spy,Type,Call,C)),
+	(leashed(Type,Spy)
+%	((leashed(Type,Spy),
+%		\+ (	Call =.. [db_call|_]
+%			;	Call = db_enter_pred(CallP,Pos,VarLs) 
+%			; 	Call = db_about_to_call(CallP,Pos,VarLs)
+%			;	Call = db_clause_succeeded(CallP,Pos,VarLs)
+%			;	Call = db_clause_retry(CallP,Pos,VarLs)
+%			;	Call = db_retry(CallP,Pos,VarLs) 
+%			;	Call = db_fail(CallP,Pos,VarLs)))
+	->	ll_writeln(deb_prompt1(N,Spy,Type,Call,C)),
+		% interactive
+		print_preflush,
+		(deb_getonechar(N,Spy,Type,Call,C),
+			leg_r(C,Type)
+		->	deb_ug(C)
+		;	deb_prompt(N,Spy,Type,Call,C))
+	;	
+		ll_nl,	% non-interactive
+		C=CH_NEWLINE,
+		ll_writeln(deb_prompt2(N,Spy,Type,Call,C))).
+
+/*
+% vscode version
+deb_getonechar(N,Spy,Type,Call,C) :- 
+	ll_writeln(deb_getonecharBEGIN(N,Spy,Type,Call,C)),
+	stat_flag_enhanced(VSCODE_DEBUG, 1),!,
+	%(	true ; 
+	%	(done(Call) 
+	%	-> 	ll_writeln(done(Call)), 
+	%		standard:abort)),
+	ll_writeln(deb_getonechar0(N,Spy,Type,Call,C)),
+	prompt(Prompt,Prompt,'_$debug_prompt'(_)),
+	ll_writeln(prompt(Prompt)),
+	ll_flush,
+	assert(done(Call)),
+	%print_prompt(Prompt),	
+	((	Call =.. [Pred|Args], 
+		Type == 'Call',
+		(	Call = db_enter_pred(CallP,Pos,VarLs) 
+		; 	Call = db_about_to_call(CallP,Pos,VarLs)
+		;	Call = db_clause_succeeded(CallP,Pos,VarLs)
+		;	Call = db_clause_retry(CallP,Pos,VarLs)
+		;	Call = db_retry(CallP,Pos,VarLs) 
+		;	Call = db_fail(CallP,Pos,VarLs)))
+	->	ll_writeln(deb_getonechar2(Call,NChild,Call,N)),
+		
+		trace_callstack(_,_),
+		
+		trace_levelstack(Len,Stack),
+		Stack = [Level,LevelP|_],
+		FrameIdP = id(CallP,LevelP),
+		ll_writeln(deb_getonechar4(N,Level,Call,LevelP,CallP,Pos)),
+		print_frame_attributes(N,Call),
+		get_filename(CallP,File),
+		ll_writeln(deb_getonechar4Ay(N,Type,Level,Call,LevelP,CallP,File,Pos)),
+		output_stack_frame(FrameIdP, LevelP, FrameIdP, Call, File, Pos, 0),!,
+		output_bindings(FrameIdP,FrameIdP,VarLs),
+		ll_writeln(deb_getonechar6(NN,Type,Level,Call,LevelP,CallP,File,Pos)),
+		file_get(STDIN, C1)
+	;	C1 = CH_NEWLINE),
+	ll_writeln(deb_getonechar7_NEW_CHAR(C1)),
+	standard:atom_codes(C1Atom,[C1]),
+	ll_writeln(deb_getonechar8_NEW_CHAR(C1Atom,C1)),
+
+	(C1=:=CH_NEWLINE
+	->	C=C1
+	;   C1<0
+	->	C=CH_e
+	;	ll_writeln(deb_getonechar9(Call,N,C1)),
+		deb_skiptoaft,
+		ll_writeln(deb_getonechar10(Call,N,C1)),
+		(C1=:=CH_h    %% help
+		->	print_help, 
+			print_num_and_call(N,Spy,Type,Call), 
+			deb_getonechar(N,Spy,Type,Call,C)
+		; 	(C1 =:= CH_g
+			% use deb_traceget to print the last debugging prompt again
+		-> ll_writeln(deb_getonechar11(Call,N,C1)),
+			print_stacks, 
+			print_num_and_call(N,Spy,Type,Call), 
+			C = CH_c
+			%deb_getonechar(N,Spy,Type,Call,C)  %deb_traceget(N,Spy,Type,Call,C), ll_write([C,C1]), C1 = C
+		;	C=C1))),
+	ll_writeln(deb_getonecharEND(N,Spy,Type,Call,C)) , ! .
+*/
+
+%old version
+deb_getonechar(N,Spy,Type,Call,C) :- 
+	ll_writeln(deb_getonecharBEGIN(N,Spy,Type,Call,C)),
+	prompt(Prompt,Prompt,'_$debug_prompt'(_)),
+	ll_write(Prompt),
+	%%ll_write(' ? '),
+	ll_flush,
+	file_get(STDIN, C1),
+	(C1=:=CH_NEWLINE
+	->	C=C1
+	;       C1<0
+	 ->	C=CH_e
+	 ;	deb_skiptoaft,
+	    	(C1=:=CH_h    %% help
+		->	print_help, debug_display_num_and_call(N,Spy,Type,Call), deb_getonechar(N,Spy,Type,Call,C)
+		; (C1 =:= CH_g
+			% use deb_traceget to print the last debugging prompt again
+			-> print_stacks, debug_display_num_and_call(N,Spy,Type,Call), deb_getonechar(N,Spy,Type,Call,C)  %deb_traceget(N,Spy,Type,Call,C), ll_write([C,C1]), C1 = C
+			;	C=C1
+			)
+		)
+	).
+
+update_vscode(N,Spy,Type,Call,C) :-
+	((	Call =.. [Pred|Args], 
+		Type == 'Call',
+		(	Call = db_enter_pred(CallP,Pos,VarLs) 
+		; 	Call = db_about_to_call(CallP,Pos,VarLs)
+		;	Call = db_clause_succeeded(CallP,Pos,VarLs)
+		;	Call = db_clause_retry(CallP,Pos,VarLs)
+		;	Call = db_retry(CallP,Pos,VarLs) 
+		;	Call = db_fail(CallP,Pos,VarLs)))
+	->	ll_writeln(update_vscode2(Call,NChild,Call,N)),
+		trace_callstack(_,_),
+		trace_levelstack(Len,Stack),
+		Stack = [Level,LevelP|_],
+		FrameIdP = id(CallP,LevelP),
+		ll_writeln(update_vscode3(N,Level,Call,LevelP,CallP,Pos)),
+		print_frame_attributes(N,Call),
+		get_filename(CallP,File),
+		ll_writeln(update_vscode4(N,Type,Level,Call,LevelP,CallP,File,Pos)),
+		output_stack_frame(FrameIdP, LevelP, FrameIdP, Call, File, Pos, 0),!,
+		output_bindings(FrameIdP,FrameIdP,VarLs),
+		ll_writeln(update_vscode5(NN,Type,Level,Call,LevelP,CallP,File,Pos)),
+		file_get(STDIN, C1)
+	;	true) .
+
+last_element([X], X). % Base case: If the list has one element, that element is the last.
+last_element([_ | T], X) .
+
+/* -- stack operations  -------------------------------------- */
+
+/*
+FROM PROLOG
+      {"response": {"variables": [{"name":"StartGoal", "value":"q(c,d,_236)"},{"name":"GStart", "value":"prolog_debugger:q(c,d,_236)"}]}}   
+FROM PROLOG
+      {"response": {"frame": {"column":4,"file":"/home/carl/dev/xsb/repos/new-vsc-prolog-swi/out/pub/features/debugger.pl","id":184,"level":11,"line":131,"name":"q/3"}}}
+FROM PROLOG
+      {"response": {"variables": [ {"name":"E", "value":"_"},  {"name":"X", "value":"_"} ]}}
+
+prolog_frame_attribute(id(q(a,b,c),0),id,id(q(a,b,c),0))
+prolog_frame_attribute(id(q(a,b,c),0),clause,clause(q(a,b,c),usermod,19))
+prolog_frame_attribute(id(q(a,b,c),0),level,0)
+prolog_frame_attribute(id(q(a,b,c),0),goal,goal(q(a,b,c),usermod))
+%		assert(prolog_frame_attribute(id(ParentCall,N1),id,id(ParentCall,N1))),
+%		assert(prolog_frame_attribute(Call,parent,id(ParentCall,N1)))
+%	;	assert(prolog_frame_attribute(Call,parent,null))),
+*/
+
+push_stacks(N,Call) :-
+	ll_writeln(push_stacksBEGIN(N,Call)),
+	push_levelstack(N,Call),
+	push_callstack(Call),
+	(	Call = db_enter_pred(CallP,Pos,VarLs) 
+	; 	Call = db_about_to_call(CallP,Pos,VarLs)
+	;	Call = db_clause_succeeded(CallP,Pos,VarLs)
+	;	Call = db_clause_retry(CallP,Pos,VarLs)
+	;	Call = db_retry(CallP,Pos,VarLs) 
+	;	Call = db_fail(CallP,Pos,VarLs)
+	;	Pos = -1),
+	%push_codeposstack(Pos),
+	push_frame_attributes(Call,N,Pos),
+	ll_writeln(push_stacksEND(N,Call)) .
+
+pop_stacks(N,Call) :-
+	ll_writeln(pop_stacks(N,Call)),
+	print_stacks(),
+	pop_levelstack(N),
+	pop_callstack(Call),
+	%pop_codeposstack(sourceLineNo0(Pos)),
+	pop_frame_attributes(Call,N,Pos),
+	ll_writeln(pop_stacksEND(N,Call)) .
+
+cputime_stack(X) :- 
+	'_$_deb_cputime_stack'(X), 
+	is_list(X),
+	ll_writeln(cputime_stackEND) .
+
+set_cputime_stack(L) :- 
+	retractall('_$_deb_cputime_stack'(_)),
+	assert('_$_deb_cputime_stack'(L)).
+
+push_cputime :- 
+	ll_writeln(push_cputime),
+	(cputime_stack(Rest)
+	-> true ; Rest = []), !,
+	cputime(T), L = [T|Rest],
+	set_cputime_stack(L), 
+	ll_writeln(push_cputimeEND),! .
+push_cputime .
+
+%% return cpu time spent
+pop_cputime(_CallNum,_CallType,Time) :-
+	var(Time),
+	cputime_stack([H|Rest]),
+	!,
+	cputime(T),
+	set_cputime_stack(Rest),
+	Time is T-H.
+
+%% print cpu time spent
+pop_cputime(CallNum,CallType,print) :-
+	cputime_stack([H|Rest]),
+	!,
+	cputime(T),
+	set_cputime_stack(Rest),
+	print_pref(cpu),
+	print_cputime(H,T) .
+
+%% just push the stack up
+pop_cputime(_CallNum,_CallType,noprint) :-
+	cputime_stack([_H|Rest]),
+	!,
+	set_cputime_stack(Rest).
+pop_cputime(_CallNum,_CallType,_).
+
+%---
+
+/*
+init_codeposstack :-
+	ll_writeln(init_codeposstack),
+	retractall(TRACECODEPOSSTACK(_,_)),
+	assert(TRACECODEPOSSTACK(0,INITIALCODEPOSSTACK)).
+
+clear_codeposstack :-
+	ll_writeln(clear_codeposstack),
+	retractall(TRACECODEPOSSTACK(_,_)).
+
+%% this is exported
+:- mode trace_codeposstack(?,?).
+trace_codeposstack(Depth,Stack) :- 
+	%ll_writeln(trace_codeposstack1),
+	TRACECODEPOSSTACK(Depth,Stack),
+	ll_writeln(trace_codeposstackEND(Depth,Stack)) .
+
+push_codeposstack(CodePos) :-
+	!,
+	trace_codeposstack(Len,Stack),
+	ll_writeln(push_codeposstack(CodePos,Len,Stack)),
+	Len1 is Len+1,
+	Stack1 = [CodePos|Stack],
+	clear_codeposstack,
+	assert(TRACECODEPOSSTACK(Len1,Stack1)),
+	trace_codeposstack(Len2,Stack2),
+	ll_writeln(push_codeposstackEND(CodePos,Len2,Stack2)) .
+push_codeposstack(_).
+
+%% search for a codepos in the stack and pop everything above it
+%% maybe an overkill
+pop_codeposstack(CodePos) :-
+	ll_writeln(pop_codeposstack(CodePos)),
+	!,
+	trace_codeposstack(Len,Stack),
+	%ll_writeln(trace_codeposstack(Len,Stack)),
+	pop_codeposstack(CodePos,Len,Stack).
+pop_codeposstack(_).
+
+%% if didn't find the codepos in stack, nothing is popped
+pop_codeposstack(CodePos,_Len,INITIALCODEPOSSTACK) :- !.
+pop_codeposstack(CodePos,0,_) :- !.  %% just a precaution
+pop_codeposstack(CodePos,Len,[CodePos|Stack]) :-
+	!,
+	ll_writeln(pop_codeposstack(CodePos,Len,[CodePos|Stack])),
+	clear_codeposstack,
+	Len1 is Len-1,
+	assert(TRACECODEPOSSTACK(Len1,Stack)),
+	ll_writeln(pop_codeposstackEND(CodePos,Len,[CodePos|Stack])) .
+pop_codeposstack(CodePos,Len,[_|Stack]) :-
+	Len1 is Len-1,
+	pop_codeposstack(CodePos,Len1,Stack).
+*/
+
+%---
+
+init_levelstack :-
+	retractall(TRACELEVELSTACK(_,_)),
+	assert(TRACELEVELSTACK(0,INITIALLEVELSTACK)).
+
+clear_levelstack :-
+	ll_writeln(clear_levelstack),
+	retractall(TRACELEVELSTACK(_,_)).
+
+%% this is exported
+:- mode trace_levelstack(?,?).
+trace_levelstack(Depth,Stack) :- 
+	ll_writeln(trace_levelstackBEGIN(Depth,Stack)),
+	TRACELEVELSTACK(Depth,Stack),
+	ll_writeln(tracelevelStackEND(Depth,Stack)) .
+
+push_levelstack(N,Call) :-
+	!,
+	trace_levelstack(Len,Stack),
+	ll_writeln(push_levelstack(N,Len,Stack)),
+	(Stack = [] 
+	->	LevelNew = 1
+	;	fail, Call =.. [Pred|Args], 
+		Type == 'Call',
+		(	Call = db_enter_pred(CallP,Pos,VarLs) 
+		; 	Call = db_about_to_call(CallP,Pos,VarLs)
+		;	Call = db_clause_succeeded(CallP,Pos,VarLs)
+		;	Call = db_clause_retry(CallP,Pos,VarLs)
+		;	Call = db_retry(CallP,Pos,VarLs) 
+		;	Call = db_fail(CallP,Pos,VarLs))
+	-> 	Stack = [LevelNew|_]
+	;	Stack = [Level|_],
+		LevelNew is Level + 1),
+	LenNew is Len + 1,
+	StackNew = [LevelNew|Stack],
+	clear_levelstack,
+	assert(TRACELEVELSTACK(LenNew,StackNew)),
+	ll_writeln(push_levelstackEND(N,Call,StackNew)) .
+push_levelstack(_,_).
+
+%TODO - correct levelstack and callstack routines to be simpler, particularly allow pop_levelstack/0
+
+%% search for a level in the stack and pop everything above it
+%% maybe an overkill
+pop_levelstack(CallNum) :-
+ll_writeln(pop_levelstack(CallNum)),
+	!,
+	trace_levelstack(Len,Stack),
+	pop_levelstack(CallNum,Len,Stack),
+	trace_levelstack(Len2,Stack2),
+	ll_writeln(pop_levelstackEND(Len2,Stack2)) .
+pop_levelstack(_).
+
+%% if didn't find the level in stack, nothing is popped
+pop_levelstack(_CallNum,_Len,INITIALLEVELSTACK) :- !.
+pop_levelstack(_CallNum,0,_) :- !.  %% just a precaution
+pop_levelstack(CallNum,Len,[CallNum|Stack]) :-
+	!,
+	ll_writeln(pop_levelstack(CallNum,Len,[CallNum|Stack])),
+	clear_levelstack,
+	Len1 is Len-1,
+	assert(TRACELEVELSTACK(Len1,Stack)).
+pop_levelstack(CallNum,Len,[_|Stack]) :-
+	Len1 is Len-1,
+	pop_levelstack(CallNum,Len1,Stack).
+
+%---
+
+init_callstack :-
+	retractall(TRACECALLSTACK(_,_)),
+	assert(TRACECALLSTACK(0,INITIALCALLSTACK)).
+
+clear_callstack :-
+	ll_writeln(clear_callstack),
+	retractall(TRACECALLSTACK(_,_)).
+
+%% this is exported
+:- mode trace_callstack(?,?).
+trace_callstack(Depth,Stack) :- 
+	ll_writeln(trace_callstackBEGIN(Depth,Stack)),
+	TRACECALLSTACK(Depth,Stack),
+	ll_writeln(trace_callstackEND(Depth,Stack)) .
+
+push_callstack(Call) :-
+	%debug_logging_queriable_trace(on),
+	!,
+	trace_callstack(Len,Stack),
+	Len1 is Len + 1,
+	Stack1 = [Call|Stack],
+	clear_callstack,
+	assert(TRACECALLSTACK(Len1,Stack1)),
+	ll_writeln(push_callstackEND(Stack1)) .
+push_callstack(_).
+
+%% search for goal in the stack and pop everything above it
+%% maybe an overkill
+pop_callstack(Call) :-
+	%debug_logging_queriable_trace(on),
+	!,
+	trace_callstack(Len,Stack),
+	ll_writeln(pop_callstack1(Len,Stack)),
+	pop_callstack(Call,Len,Stack),
+	ll_writeln(pop_callstack2),
+	trace_callstack(Len2,Stack2),
+	ll_writeln(pop_callstackEND(Len2,Stack2)) .
+pop_callstack(_).
+
+%% if didn't find the goal in stack, nothing is popped
+pop_callstack(_Call,_Len,INITIALCALLSTACK) :- !.
+pop_callstack(_Call,0,_) :- !.  %% just a precaution
+pop_callstack(Call,Len,[Call|Stack]) :-
+	!,
+	clear_callstack,
+	Len1 is Len-1,
+	assert(TRACECALLSTACK(Len1,Stack)).
+pop_callstack(Call,Len,[_|Stack]) :-
+	Len1 is Len-1,
+	pop_callstack(Call,Len1,Stack).
+
+%---
+
+/*
+pred_modname_filename(Mod,Pred,Arity,ModName,FileName) :-
+	standard:functor(Term,Mod,Pred,Arity),
+	%ensure the predicate is actually loaded
+	standard:current_predicate(Term),
+	machine:term_psc(Term, PSC),
+	machine:psc_name(PSC,Name),
+	machine:psc_mod(PSC,PSCMod),
+	machine:psc_name(PSCMod,ModName),
+	machine:psc_data(PSC, PSCFile),
+	machine:psc_name(PSCFile,PSCFileName),
+	machine:psc_ep(PSCFile,FileName) .	
+*/
+
+push_frame_attributes(Call,N,Pos) :-
+	ll_writeln(push_frame_attributesBEGIN(Call,N,Pos)),
+	% construct frame information
+	assert:assert(prolog_frame_attribute(id(Call,N),id,id(Call,N))),
+	%compute file
+	get_filename(Call,FileName),
+	ll_writeln('push_frame_attributes2'(FileName0, FileName, Dir5, Mod5, SExt5, Base5, Obj5)),
+
+	assert:assert(prolog_frame_attribute(id(Call,N),clause,clause(Call,FileName,Pos))),
+	assert:assert(prolog_frame_attribute(id(Call,N),level,N)),
+	assert:assert(prolog_frame_attribute(id(Call,N),goal,goal(Call,File))),
+	ll_writeln('push_frame_attributes3'(FileName)),
+%	(N > 0
+%	->	N1 is N - 1,
+%		ll_writeln(push_frame_attributes2(Call,N,Pos)),
+%		assert(prolog_frame_attribute(id(Call,N),id,id(Call,N1))),
+%		assert(prolog_frame_attribute(id(Call,N),parent,id(ParentCall,N1)))
+%	;	assert(prolog_frame_attribute(id(Call,N),parent,null))),
+	ll_writeln('push_frame_attributes4'(FileName)),
+	(Call = db_enter_clause(Pos,VarLs) 
+	->	trace_callstack(_,[Call,CallP|_]),
+		trace_levelstack(Len,Stack),
+		Stack = [N,NP|_],
+		FrameIdP = id(CallP,NP),
+		ll_writeln(push_frame_attributes5(Call,N,Pos)),
+		assert(prolog_frame_attribute(id(Call,N),parent,id(CallP,NP)))
+	;	true),
+	assert:assert(prolog_frame_attribute(id(Call,N),predicate_indicator,Pred/Arity)),
+	ll_writeln(push_frame_attributes6(Pred/Arity)),
+	Call =.. Decomp, Decomp = [Func|Args],
+	ll_writeln(push_frame_attributes6(Func,Args)),
+	(Args == [] 
+	-> 	Arity = 0
+	; 	basics:length(Args,Arity)),
+	ll_writeln(push_frame_attributes7(Decomp,Rest)),
+	assert_all(Call,N,1,Args,Args),
+	functor(Call2,Func,Arity),
+	ll_writeln(push_frame_attributes8(Call2,Func,Arity)),
+	Call2 =.. Decomp2, Decomp2 = [_|Args2],
+	bind_vars(Args2,Pos),
+	ll_writeln(push_frame_attributes9(Args2)),
+	assert(prolog_frame_attribute(id(Call,N),varoffsets,Args2)),
+	ll_writeln(push_frame_attributesEND(Call,N,Pos)) .
+
+get_filename(Call,FileName) :-
+	get_psc_info(Call, PSC, Pred, Arity),
+	ll_writeln('MODULE0get_psc_info'(Call,PSC,Pred,Arity)),
+	machine:psc_mod(PSC,PSCMod),
+	ll_writeln('MODULE00ps_mod'(PSCMod)),
+	machine:psc_name(PSCMod,Mod0),
+	ll_writeln('MODULE1psc_name'(Mod0)),
+	psc_data(PSC,ModPscOrFile),
+	ll_writeln('MODULE2psc_data'(ModPscOrFile)),
+	(atom(ModPscOrFile)
+	->	consult_new:split_xsb_filename(ModPscOrFile,Dir,Mod,Ext),
+		string:concat_atom([Dir,Mod,'.P'],FileName)
+	;
+		psc_ep(ModPscOrFile,FileName0),
+		ll_writeln('MODULE2Bpsc_ep'(FileName0)),
+		(FileName0 \== usermod
+		->	consult_new:search_module(FileName0, Dir5, Mod5, SExt5, Base5, Obj5),
+			string:concat_atom([Dir5,Mod5,'.P'],FileName)
+		;	FileName = usermod)),
+	ll_writeln(get_filenameEND(Call,FileName)) .
+
+
+bind_vars([V|Vars],Val) :-
+	V = Val,
+	bind_vars(Vars,Val) .
+bind_vars([],_) .
+
+assert_all(Call,N,Ind,Rest,[L|Ls]) :-
+	basics:ith(Ind,Rest,L),
+	Ind2 is Ind + 1,
+	assert:assert(prolog_frame_attribute(id(Call,N),argument(Ind),L)),
+	assert_all(Call,N,Ind2,Rest,Ls) .
+assert_all(_,_,_,_,[]) .
+
+pop_frame_attributes(Call,N,Pos) :-
+	ll_writeln(pop_frame_attributes(Call,N,Pos)),
+	% retract frame information using similar code used to assert
+	retractall(prolog_frame_attribute(id(Call,N),id,id(Call,N))),
+	retractall(prolog_frame_attribute(id(Call,N),clause,clause(Call,File,Pos))),
+	retractall(prolog_frame_attribute(id(Call,N),level,N)),
+	retractall(prolog_frame_attribute(id(Call,N),goal,goal(Call,File))),
+	ll_writeln(pop_frame_attributes1(Call,N,Pos)),
+	(N > 0
+	->	N1 is N - 1,
+		retractall(prolog_frame_attribute(id(ParentCall,N1),id,id(ParentCall,N1))),
+		retractall(prolog_frame_attribute(Call,parent,id(ParentCall,N1)))
+	;	retractall(prolog_frame_attribute(Call,parent,null))),
+	ll_writeln(pop_frame_attributes2(Call,N,Pos)),
+	Call =.. Decomp, Decomp = [First|Rest],
+	(Rest == [] 
+	-> 	Arity = 0
+	; 	basics:length(Rest,Arity)),
+	retractall(prolog_frame_attribute(id(Call,N),argument(Ind),Arg)),
+	retractall(prolog_frame_attribute(Call,predicate_indicator,Call/Arity)),
+	ll_writeln(pop_frame_attributesEND(Call,N,Pos)) .
+
+print_frame_attributes(N,Call) :-
+	findall([Call,N,Key,Val],prolog_frame_attribute(id(Call,N),Key,Val),Tups),
+	basics:member([Call2,N,Key,Val],Tups),
+	(var(Call) 
+	-> ll_writeln(print_ALL_frame_attributes(id(Call2,N),Key,Val))
+	; ll_writeln(print_frame_attributes(id(Call2,N),Key,Val))),
+	fail .
+print_frame_attributes(_,_) .
+
+% output_stack_frame(+FrameId, +Level, +FrameName, +Call0, +File, +Line, +Column)
+output_stack_frame(FrameId, Level, FrameName, Call0, File, Line, Column) :-
+	debugger:ll_writeln(output_stack_frame(FrameId, Level, FrameName, File, Line, Column)),
+	FrameName =.. [id,Call,Id],
+	standard:functor(Call,Func,Arity),
+	standard:number_chars(Arity,AChars),
+	standard:atom_chars(ArityStr,AChars),
+	string:term_to_atom(Call0,CallA),
+	string:concat_atom([CallA,' ',Func,'/',ArityStr],FrameSpecifier),
+    Response={response:{frame:{column:Column, file:File, id:FrameId, level:Level, line:Line, name:FrameSpecifier}}},
+    nb_setval(frame, Response.response.frame),
+    debugger:ll_writeln(output_stack_frame1(Response)),
+    dict_json(Response, NoSpc),
+    debugger:ll_writeln(output_stack_frame2(NoSpc)),
+    debugger:ll_writeln(NoSpc),
+    %format('~n~w~n', NoSpc),
+    debugger:ll_writeln(output_stack_frameEND) .
+
+frame_arguments(Frame, Args) :-
+    arguments(Frame, 1, Args).
+
+arguments(Frame, N, [Val|T]) :-
+    prolog_frame_attribute(Frame, argument(N), Val), !,
+    N1 is N+1,
+    arguments(Frame, N1, T).
+arguments(_, _, []).
+
+% TODO - need to get codepos info for ANY clause, not just where the debugger is now
+%clause_info(+ClauseRef, -File, -TermPos, -VarOffsets)
+%TermPos is character position (in file?)
+% ClauseRef should always be in the id(Call,N) format
+%VarOffsets appears to be the relative char position of term vars
+% right now we just use the clause line number as a dummy
+clause_info(ClauseRef, File, TermPos, VarOffsets) :-
+    prolog_frame_attribute(ClauseRef,clause,clause(Call,File,Line)),
+	prolog_frame_attribute(ClauseRef,varoffsets,VarOffsets) .
+
+% output_bindings(+ParentFrame, +ParentClauseRef)
+% Prints the bindings from frame arguments to variable allocations.
+
+output_bindings(Frame, ClauseRef,VarLs) :-
+	ll_writeln(output_bindingsBEGIN(Frame, ClauseRef,VarLs)),
+    
+	%frame_arguments(Frame, Args),
+	%ll_writeln(output_bindings2(Frame, ClauseRef, Args)),
+    %clause_info(ClauseRef, _, _, VarOffsets),
+	%ll_writeln(varOffsets(VarOffsets)),
+    %%VarOffsets=..[VarLs],
+
+    frame_bindings(VarLs, Bindings),
+	ll_writeln(output_bindings3(VarLs, Bindings)),
+    output_bound_vars(Bindings),
+	ll_writeln(output_bindingsEND(Frame, ClauseRef,VarLs)) .
+
+frame_bindings([Val,Name|Pairs], Bound) :-
+%    Pair = vv(Name,Var),
+	Name =='_', !,
+    frame_bindings(Pairs, Bound).
+frame_bindings([Val,Name|Pairs], [Name=Val|Bound]) :-
+	Name \=='_',
+    frame_bindings(Pairs, Bound) .
+frame_bindings([], []) .
+
+% need to produce e.g.
+% {"response": {"variables": [{"name":"StartGoal", "value":"q(c,d,_236)"},{"name":"GStart", "value":"prolog_debugger:q(c,d,_236)"}]}}
+output_bound_vars(Bindings) :-
+    convert_bound(Bindings, Converted),
+	ll_writeln(output_bound_vars1(Bindings, Converted)),
+    BDict={vars:NameVals},
+    % TODO - see if these lines need to be there 
+	%nb_setval(bindings, BDict),
+    Response={response:{variables:Converted}},
+    dict_json(Response, ResStr),
+    ll_writeln(output_bound_vars2(ResStr)),
+	%format('~n~w~n', ResStr),
+	atom(ResStr),
+	ll_writeln(output_bound_varsEND(Bindings)) .
+
+% convert_bound(+Associations : list, ?Dicts : list, -GivenVars : string)
+% True if GivenVars holds the code to make all associations writtent in Associations.
+
+
+convert_bound([Name=Val|NT], [{name:Name, value:'_'}|CT]) :-
+    Val=='_', !,
+    convert_bound(NT, CT).
+convert_bound([Name=Val|NT], [{name:Name, value:Val1}|CT]) :-
+    ll_writeln(convert_boundBEGIN([Name=Val|NT], [{name:Name, value:Val1}|CT])),
+	(var(Val) 
+	-> 	Val1 = '_'
+	; 	string:term_to_atom(Val, Val1)),
+    convert_bound(NT, CT),
+	ll_writeln(convert_boundEND([Name=Val|NT], [{name:Name, value:Val1}|CT])) .
+convert_bound([], []).
+
+clause_position(PC) :-
+    integer(PC), !.
+clause_position(exit).
+clause_position(unify).
+clause_position(choice(_)).	
+
+/* -- printing functions  -------------------------------------- */
+
+print_preflush :-
+	ll_flush .
+
+print_prompt(Prompt) :-
+	% standard debugger needs this line put it back
+	%ll_write(Prompt),
+	ll_writeln(Prompt),
+	%%ll_write(' ? '),
+	ll_flush .
+
+print_num_and_call(N,Spy,Type,Call) :-
+	deb_writepref(Spy),
+	ll_write(' ('), ll_write(N), ll_write(') '),
+    ll_write(Type),ll_write(': '),
+    debug_display_call(Type,Call) .
+
+print_undefined() :- 
+	(stat_flag_enhanced(VSCODE_DEBUG, 1) -> true
+	;	ll_write(' - possibly undefined ')) .
+
+print_pref(Arg) :- 
+	(stat_flag_enhanced(VSCODE_DEBUG, 1) -> true
+	;	(Arg == inspy
+		->	ll_write('**')
+		;	Arg == intrace,
+			ll_write('  ')
+		;	Arg == cpu
+		->	ll_write('..'))).
+
+debug_display_call(Type,Call) :- 
 	(debug_display_call_hook(Hook) -> 
 		Invocation =.. [Hook, Call],
 		%% Prevent backtracking through 
@@ -674,8 +1389,113 @@ debug_display_call(Call) :-
 		(call(Invocation) -> true
 		; true)
     ; debug_logging_queriable_trace(on) -> 
+		print_call(Call)
+	; 	print_call(Call) ),
+	print_codepos() .
+
+print_call(Call) :-
+	(stat_flag_enhanced(VSCODE_DEBUG, 1)
+	-> 	%true
 		ll_writeq(Call)
-	; ll_writeq(Call) ).
+	;	ll_writeq(Call)).
+
+% print out the current code position
+print_codepos() :-
+	(stat_flag_enhanced(VSCODE_DEBUG, 1) -> true
+	;	ll_write(' call linenum: '),
+		%trace_codeposstack/2 no longer exists
+		trace_codeposstack(Depth,Stack),
+		Stack = [sourceLineNo0(Num0)|_],
+		%get_codepos(0,Pos0),
+		% ll_write('h1'),
+		% ll_write(Pos0),
+		% ll_write(' '),
+		%Pos0 = sourceLineNo0(Num0),
+		ll_write(Num0),
+		%ll_write(' clause linenum: '),
+		%get_codepos(1,Pos1),
+		% ll_write(' '),
+		% ll_write(Pos1),
+		% ll_write(' '),
+		%Pos1 = sourceLineNo1(Num1),
+		%ll_write(Num1),
+		ll_write(' ')) .
+
+print_cputime(H,T) :-	
+	ll_write(' ('),ll_write(CallNum),ll_write(') '),
+	ll_write(CallType), ll_write(' cpu time: '),
+	Delta is T-H,
+	ll_write(Delta), ll_nl.
+
+print_debugging_stats :- 
+	(stat_flag_enhanced(VSCODE_DEBUG, 1) -> true
+	;	ll_write('  Debugging:   '), stat_flag_enhanced(DEBUG_ON,X1), ll_write(X1), ll_nl,
+		ll_write('  Tracing:     '), stat_flag_enhanced(TRACE,X2), ll_write(X2), ll_nl,
+		ll_write('  Hi Tracing:  '), stat_flag_enhanced(HITRACE,X3), ll_write(X3), ll_nl,
+		ll_write('  PIL Tracing: '), stat_flag_enhanced(PIL_TRACE,X4), ll_write(X4), ll_nl,
+	%    ll_write('  StackTracing:'), stat_flag_enhanced(TRACE_STA,X5), ll_write(X5), ll_nl,
+		ll_write('  Skipping:    '), stat_flag_enhanced(SKIPPING,X6), ll_write(X6), ll_nl,
+		ll_write('  Q-Skipping:  '),
+		stat_flag_enhanced(QUASI_SKIPPING,X7), ll_write(X7), ll_nl,
+		ll_write('  Hide level:  '), stat_flag_enhanced(HIDE_STATE,H0), ll_write(H0), ll_nl).
+
+print_call_error(Call) :-
+	(stat_flag_enhanced(VSCODE_DEBUG, 1) -> true
+	;	ll_write('++Error[XSB/Runtime/P]: '), % maybe call error?
+		ll_write(Call),
+		ll_write(' is not callable as a goal.'),
+		ll_nl) .
+
+get_codepos(Type,Pos) :-
+	%ll_writeln(get_codepos_BEGIN(Type,Pos)),
+	globalvar(G),
+	%standard:writeln(globalvar(G)),
+	Ind is 2 + Type,
+	log_ith(Ind,G,Pos0), %the 1'th global var holds the codepos
+	(var(Pos0)
+	->	(Type == 0
+		->	Pos = sourceLineNo0(-1)
+		;	Pos = sourceLineNo1(-1))
+	; Pos = Pos0),
+	ll_writeln(get_codepos_END(Type,Pos)) .
+
+print_stacks() :-
+	%(stat_flag_enhanced(VSCODE_DEBUG, 1) -> true
+	(fail -> true
+	;
+		trace_levelstack(Depth,Goals),
+		trace_callstack(Depth2,Calls),
+		(Goals = []
+		->	ll_writeln('Goal stack is empty'), ll_nl
+		;
+			ll_writeln('Current stack:'), ll_nl, print_stacks(Goals,Calls))),! .
+
+print_stacks([G|Goals],[C|Calls]) :-
+	ll_write('['), ll_write(G), ll_write('] '), ll_write(C), ll_nl,
+	print_stacks(Goals,Calls) .
+print_stacks([],[]) .
+
+print_stacks(Goals,Calls) :-
+	trace_levelstack(Level,Goals),
+	trace_callstack(Call,Calls),
+	ll_write([Goals,Calls]),
+	ll_nl .
+
+print_help :- 
+	(stat_flag_enhanced(VSCODE_DEBUG, 1) -> true
+	;	ll_write('   <cr>   creep          a      abort') ,ll_nl,
+		ll_write('   c      creep          f      fail')  ,ll_nl,
+		ll_write('   r      retry (fail)   h      help')  ,ll_nl,
+		ll_write('   n      nodebug        e      exit')  ,ll_nl,
+		ll_write('   b      break          s      skip')  ,ll_nl,
+		ll_write('   q      quasi-skip     l      leap') , ll_nl,
+		ll_write('   g      print stack') , ll_nl) .
+
+deb_writepref(inspy) :- ll_write('**').
+deb_writepref(intrace) :- ll_write('  ').
+deb_writepref(cpu) :- ll_write('..').
+
+/* ----- leashing --------------------------------------- */		
 
 leashable('Call').
 leashable('Exit').
@@ -687,6 +1507,10 @@ leashable('Fail').
 
 :- mode show(+).
 show(X) :- retractall(shown(_,_)), show0(X).
+show_add(X) :- show0([X]) . 
+show_sub(X) :- 
+	retractall(shown(X,intrace)),
+	retractall(shown(X,inspy)) .
 
 show0([]).
 show0([X|R]) :- 
@@ -698,6 +1522,16 @@ show0([X|R]) :-
 
 :- dynamic(leashed(_,_)).
 :- leash(['Call','Exit','Redo','Fail']).
+
+%visible(Port) :- 
+%    show(Port) .
+
+leash_add(all) :- 
+	leash0(['Call','Exit','Redo','Fail']), ! .
+leash_add(X) :- 
+	leash0([X]) .
+leash_sub(X) :- 
+	retractall(leashed(X,_)) .
 
 :- mode leash(?).
 leash(X) :- retractall(leashed(_,_)), leash0(X).
@@ -712,13 +1546,16 @@ leash0([X|R]) :-
 
 %% Restore the old leash saved in '_$_deb_old_leash'/1
 restore_leash :-
+	ll_writeln(restore_leashBEGIN),
 	conget('_$_verbose_skip_anchor_callno', N),
 	conget('_$_verbose_skip_current_callno', N),
 	'_$_deb_old_leash'(X),
 	!,
 	leash(X),
-	retractall('_$_deb_old_leash'(_)).
-restore_leash.
+	retractall('_$_deb_old_leash'(_)),
+	ll_writeln(restore_leashEND1) .
+restore_leash :-
+	ll_writeln(restore_leashEND2) .
 
 :- dynamic '_$_deb_old_show'/1.
 :- mode_on_success('_$_deb_old_show'(+)).
@@ -738,20 +1575,6 @@ show_nothing :- setof(X, shown(X,_), L),
 	show([]).
 show_nothing.
 
-deb_writepref(inspy) :- ll_write('**').
-deb_writepref(intrace) :- ll_write('  ').
-deb_writepref(cpu) :- ll_write('..').
-
-deb_prompt(N,Spy,Type,Call,C) :-
-	(leashed(Type,Spy) ->	% interactive
-		ll_flush,
-		(deb_getonechar(N,Spy,Type,Call,C),
-			leg_r(C,Type)
-		->	deb_ug(C)
-		;	deb_prompt(N,Spy,Type,Call,C))
-	 ;      ll_nl,	% non-interactive
-			C=CH_NEWLINE).
-
 % legal responses to prompt:
 leg_r(CH_NEWLINE,_).
 leg_r(CH_a,_).
@@ -769,31 +1592,37 @@ leg_r(CH_s,'Redo').
 leg_r(CH_S,'Call').  % verbose skip
 leg_r(CH_S,'Redo').
 
+deb_ug(Char) :-
+	ll_writeln(deb_ugBEGIN(Char)), fail .
 deb_ug(CH_NEWLINE) :- 
-	!,stat_set_flag(TRACE, 1). %  <cr>: creep (trace = 1)
+	!,stat_set_flag0(TRACE, 1). %  <cr>: creep (trace = 1)
 deb_ug(CH_a) :- 
-	!,stat_set_flag(SKIPPING, 0),	 %  a: abort 
-	stat_set_flag(QUASI_SKIPPING, 0),
-	stat_set_flag(TRACE, 0), 
-	stat_set_flag(DEBUG_ON, 0), 
+	!,stat_set_flag0(SKIPPING, 0),	 %  a: abort 
+	stat_set_flag0(QUASI_SKIPPING, 0),
+	stat_set_flag0(TRACE, 0), 
+	stat_set_flag0(DEBUG_ON, 0), 
 	abort.
 deb_ug(CH_b) :- 
-	!, stat_set_flag(SKIPPING, 0),	   %  b: break, 
-	stat_set_flag(QUASI_SKIPPING, 0),  % and creep when return
-	stat_set_flag(TRACE, 0),
-	break,stat_set_flag(TRACE,1).
-deb_ug(CH_c) :- !,stat_set_flag(TRACE,1).	%  c: creep 	(trace = 1)
+	!, stat_set_flag0(SKIPPING, 0),	   %  b: break, 
+	stat_set_flag0(QUASI_SKIPPING, 0),  % and creep when return
+	stat_set_flag0(TRACE, 0),
+	break,stat_set_flag0(TRACE,1).
+deb_ug(CH_c) :- !,stat_set_flag0(TRACE,1).	%  c: creep 	(trace = 1)
 deb_ug(CH_e) :- !,halt.				%  e: exit Prolog %
-deb_ug(CH_f) :- !,stat_set_flag(HIDE_STATE,0), fail.	%  f: fail
+deb_ug(CH_f) :- !,stat_set_flag0(HIDE_STATE,0), fail.	%  f: fail
 deb_ug(CH_g) .
-deb_ug(CH_l) :- !,stat_set_flag(TRACE, 0).		%  l: leap (trace = 0)
+deb_ug(CH_l) :- !,stat_set_flag0(TRACE, 0).		%  l: leap (trace = 0)
 deb_ug(CH_n) :- !,notrace.			%  n: notrace
-deb_ug(CH_q) :- !,stat_set_flag(QUASI_SKIPPING, 1).	%  q: quasi-skip 
+deb_ug(CH_q) :- !,stat_set_flag0(QUASI_SKIPPING, 1).	%  q: quasi-skip 
 						%           (quasi-skipping=1)
 deb_ug(CH_r) :- !.				%  r: retry (handled later)
 deb_ug(CH_s) :- 
-	!,stat_set_flag(QUASI_SKIPPING, 1), % s: skip. 
-	stat_set_flag(SKIPPING, 1). 	    % skipping=quasi_skipping=1
+	!,
+	%old skipping logic
+	%stat_set_flag0(QUASI_SKIPPING, 1), % s: skip. 
+	%stat_set_flag0(SKIPPING, 1), 	    % skipping=quasi_skipping=1
+	trace_levelstack(Depth,_),
+	assert(skipStartLevel(Depth)) .
 deb_ug(CH_S) :- !,     	       	       	       % like skip, but print the trace
 	%% Asserting hide_this_hide(setof,3) ensures that setof inside 
 	%% doesn''t get traced.
@@ -806,56 +1635,7 @@ deb_ug(CH_S) :- !,     	       	       	       % like skip, but print the trace
 	leash([]),
 	%% Re-enable tracing of setof 
 	(retract(hide_this_hide(setof,3)), ! ; true),
-	stat_set_flag(TRACE, 1).
-
-deb_printstacks() :-
-	trace_goalstack(Depth,Goals),
-	trace_callstack(Depth2,Calls),
-	(Goals = []
-	->	ll_write('Goal stack is empty'), ll_nl
-	;
-		ll_write('Current stack:'), ll_nl, deb_printstacks(Goals,Calls)),! .
-
-deb_printstacks([G|Goals],[C|Calls]) :-
-	ll_write('['), ll_write(G), ll_write('] '), ll_write(C), ll_nl,
-	deb_printstacks(Goals,Calls) .
-deb_printstacks([],[]) .
-
-deb_debugprintstacks() :-
-	trace_goalstack(Depth,Goals),
-	trace_callstack(Depth2,Calls),
-	ll_write([Goals,Calls]),
-	ll_nl .
-
-deb_printhelp :- 
-	ll_write('   <cr>   creep          a      abort') ,ll_nl,
-	ll_write('   c      creep          f      fail')  ,ll_nl,
-	ll_write('   r      retry (fail)   h      help')  ,ll_nl,
-	ll_write('   n      nodebug        e      exit')  ,ll_nl,
-	ll_write('   b      break          s      skip')  ,ll_nl,
-	ll_write('   q      quasi-skip     l      leap') , ll_nl,
-	ll_write('   g      print stack') , ll_nl .
-
-deb_getonechar(N,Spy,Type,Call,C) :- 
-	prompt(Prompt,Prompt,'_$debug_prompt'(_)),
-	ll_write(Prompt),
-	%%ll_write(' ? '),
-	ll_flush,
-	file_get(STDIN, C1),
-	(C1=:=CH_NEWLINE
-	->	C=C1
-	;   
-	    C1<0
-	 	->	C=CH_e
-	 ;	deb_skiptoaft,
-	    (C1=:=CH_h    %% help
-		->	deb_printhelp, 
-			debug_display_num_and_call(N,Spy,Type,Call), 
-			deb_getonechar(N,Spy,Type,Call,C)
-		; 	(C1 =:= CH_g
-			% use deb_traceget to print the last debugging prompt again
-			-> deb_printstacks, debug_display_num_and_call(N,Spy,Type,Call), deb_getonechar(N,Spy,Type,Call,C)  %deb_traceget(N,Spy,Type,Call,C), ll_write([C,C1]), C1 = C
-			;	C=C1))).
+	stat_set_flag0(TRACE, 1).
 	
 deb_skiptoaft :- file_get(STDIN, C), C=\=CH_NEWLINE, !, deb_skiptoaft.
 deb_skiptoaft.
@@ -866,6 +1646,7 @@ deb_skiptoaft.
 :- import type_error/4 from error_handler.
 
 spy(X) :- 
+	ll_writeln(spy(X)),
 	var(X)
 	 ->	warning('Spy specification cannot be a variable. Ignored.')
 	 ;	spy0(X), debug.
@@ -972,18 +1753,49 @@ term_mod(Mod:Term,Psc,Newterm) :-
 basic_call(I,PSC,Call) :-
 	psc_ep(PSC, Code),
 	psc_type(PSC, Nt),
-	%%stat_flag(HIDE_STATE,V), V1 is V-1,	% calc hide_state-1
+	%%stat_flag_enhanced(HIDE_STATE,V), V1 is V-1,	% calc hide_state-1
 	%%ll_write(call_hs_i(Call,V,I)),ll_nl,
 	(I =:= 0	% turn tracing back on
-	 ->	stat_set_flag(HIDE_STATE,0/*V1*/), % hide_state--
+	 ->	stat_set_flag0(HIDE_STATE,0/*V1*/), % hide_state--
 		code_call(Code,Call,Nt)
 	 ;	(code_call_h(Code,Call,Nt), % leave tracing off
-			(stat_set_flag(HIDE_STATE,0/*V1*/) % hide_state--
+			(stat_set_flag0(HIDE_STATE,0/*V1*/) % hide_state--
 			;
 				% restore hide state when failing in
-		   	stat_set_flag(HIDE_STATE,1/*V*/),fail)
+		   	%stat_set_flag0(HIDE_STATE,1/*V*/),
+			fail)
 		;
-			stat_set_flag(HIDE_STATE,0/*V1*/),fail)) .     % reset when failing out
+			stat_set_flag0(HIDE_STATE,0/*V1*/),fail)) .     % reset when failing out
+
+% the Module the one used in the latest frame
+curr_module(Module) :-
+	trace_callstack(Depth,[Call|_]),
+	get_psc_info(Call, PSC, _P, _A),
+	machine:psc_mod(PSC,PSCMod),
+	machine:psc_name(PSCMod,Module) .
+
+% the call of the latest frame
+curr_call(Module,Call) :-
+	trace_callstack(Depth,Stack),
+	standard:writeln(Stack),
+	trace_callstack(Depth,[Call1|_]),
+	get_psc_info(Call, PSC, _P, _A),
+	machine:psc_mod(PSC,PSCMod),
+	machine:psc_name(PSCMod,Module) .
+
+call_modname_filename(Call,ModName,FileName) :-
+	%standard:functor(Term,Mod,Pred,Arity),
+	%ensure the predicate is actually loaded
+	%standard:current_predicate(Term),
+	get_psc_info(Call, PSC, P, A),
+	error_handler:psc_modname_filename(PSC,ModName,FileName),
+	ll_writeln(call_modname_filename4(Call,ModName,FileName)) .
+
+clause(Call,Body,id(Call,N)) :-
+    prolog_frame_attribute(id(Call,N),clause,clause(Call,File,Line)) .
+
+
+%%%%%%%%%%%%%%%%
 
 :- mode debug_logging_queriable_trace(+).
 debug_logging_queriable_trace(on) :- conget(AtmDBGLOG,1).
@@ -996,9 +1808,39 @@ set_debug_logging_queriable_trace(off) :- conset(AtmDBGLOG,0).
 %% need since code_call must be last call in clause.
 code_call_h(Code,Call,Nt) :- code_call(Code,Call,Nt).
 
-ll_write(X)  :- file_write(STDDBG, X).
-ll_writeq(X) :- file_write_quoted(STDDBG, X).
-ll_nl :- file_put(STDDBG, CH_NEWLINE).
-ll_flush :- file_flush(STDDBG, _).
+% stat_flag does not support a bound second var - this version does
+stat_flag_enhanced(Flag,Val) :-
+	stat_flag(Flag,Val0),
+	Val0 = Val .
+
+%added so we can see when flags change in the output
+
+stat_set_flag2(Flag,Val) :-
+	ll_writeln(stat_set_flag2(Flag,Val)),
+	stat_set_flag(Flag,Val),! .
+
+stat_set_flag0(60,Val) :-
+	ll_writeln(stat_set_flagNEVERHIDSSTATE(60,Val)),
+	stat_set_flag(60,0),! .
+
+stat_set_flag0(Flag,Val) :-
+	ll_writeln(stat_set_flag0(Flag,Val)),
+	stat_set_flag(Flag,Val) .
+
+stat_set_flag0(Call,Arg,Flag,Val) :-
+	ll_writeln(stat_set_flag0(Call,Arg,Flag,Val)),
+	stat_set_flag(Flag,Val) .
+
+
+% TODO - change STDOUT back to STDDEBUG
+ll_write(X)  :- file_write(STDOUT, X).
+ll_writeln(X)  :- 
+	file_write(STDOUT, X), ll_nl .
+
+ll_writeln(Str,X)  :- file_write(Str, X), ll_nl, ll_flush .
+ll_writeq(X) :- file_write_quoted(STDOUT, X).
+ll_nl :- file_put(STDOUT, CH_NEWLINE).
+ll_flush :- file_flush(STDOUT, _).
+%%ll_blah
 
 /* --------------------- end of file debugger.P ----------------------- */

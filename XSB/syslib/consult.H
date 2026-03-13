@@ -52,8 +52,7 @@
 	consult_file_loaded/1,
 	push_loaded_file/2,
 	pop_loaded_file/1.
-:- export
-	xsb_filename/2.
+:- export xsb_filename/2, pred_modname_filename/5 .
 
 :- local load_dyn_retracted/5,
          load_dyn_trie_retracted/1,

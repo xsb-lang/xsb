@@ -34,17 +34,30 @@
 	  set_debug_logging_queriable_trace/1,
 	  make_trace_interactive/0,
 	  dump_trace_to_file/1,
-	  nosimtrace/0, debugging/0, debug_ctl/2.
+	  nosimtrace/0, debugging/0, debug_ctl/2, set_breakpoint/4, 
+	  prolog_frame_attribute/3,vscode/0, novscode/0, output_stack_frame/6, 
+	  output_bound_vars/1, output_bindings/2, frame_arguments/2,
+	clause_info/4 .
 :- export '_$deb_trace'/1, '_$deb_spy'/1, '_b_SPY_condition'/1,
 	trace_goalstack/2,
 	show/1, leash/1.
+:- export frame_attributes/3.
+
+:- export leash_add/1, leash_sub/1, show_add/1, show_sub/1, leash/1, show/1 .
+:- export curr_module/1, curr_call/2 .
+
+:- export deb_stop/0.
+:- export clause/3 .
+:- export psc_info/4 .
+:- export basic_call/3 .
+:- export ll_writeln/1 .
 
 :- import set_inthandler/2, '_$load_undef'/1, load_pred/2 from loader.
 :- import file_write/2, file_write_quoted/2 from xsb_writ.
 
 :- import =.. /2, functor/3, atom/1, is_list/1, call/1, cputime/1,
           call/1, see/1, seeing/1, seen/0, repeat/0, read/1, warning/1,
-	  abort/0, abort/1, (import)/1, callable/1
+	  abort/0, abort/1, (import)/1, callable/1, nonvar/1
      from standard.
 
 :- import assert/1 from assert.
@@ -53,7 +66,7 @@
 :- import break/0 from x_interp.
 :- import term_psc/2, psc_insert/4, stat_flag/2, stat_set_flag/2, 
 	  xwam_state/2,
-	  psc_name/2, psc_type/2, psc_ep/2, psc_spy/2, psc_set_spy/2,
+	  psc_name/2, psc_type/2, psc_ep/2, psc_get_filename/2,  psc_spy/2, psc_set_spy/2,
 	  psc_arity/2, conname/2, code_call/3, term_arg/3, term_type/2,
 	  term_new/2, prompt/3
      from machine.
@@ -77,11 +90,12 @@
 :- import xsb_configuration/2 from xsb_configuration.
 
 :- import fmt_write_string/3, file_flush/2 from file_io.
-:- import file_get/2, file_put/2, file_flush/2 from file_io.
+:- import file_get/2, file_put/2, file_flush/2, flush_output/0 from file_io.
 :- import file_reopen/4, file_clone/3 from file_io.
 
 :- import xsb_backtrace/1 from machine.
 :- import throw/1 from standard .
+:- import nb_setval/2, dict_json/2 from swi.
 
 :- dynamic 
 	debug_display_call_hook(_),
@@ -99,5 +113,8 @@
 	conset/2,
 	conget/2
    from gensym.
+
+:- import globalvar/1 from machine.
+:- import ith/3, log_ith/3 from basics.
 
 /* --------------------- end of file debugger.H ----------------------- */

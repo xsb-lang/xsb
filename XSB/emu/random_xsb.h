@@ -25,6 +25,7 @@
 extern int ret_random(CTXTdecl);
 extern int getrand(CTXTdecl);
 extern void setrand(CTXTdecl);
+extern int log_ith0(CTXTdeclc Integer k, prolog_term t, prolog_term e, Integer n);
 
 #define RET_RANDOM	1
 #define GET_RAND	2

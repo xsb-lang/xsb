@@ -1,3 +1,4 @@
+XSB/venv
 XSB/*.tmp
 XSB/.xsb
 XSB/admin/windows/*.exe

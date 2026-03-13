@@ -1,0 +1,13 @@
+
+db_call(Call) :- db_enter_pred(db_call(Call),2,[Call,'Call']), fail .
+
+db_call(Call) :-
+    db_retry(db_call(Call),2,[Call,'Call']),
+    db_about_to_call(db_call(Call),6,[Call,'Call']),
+    Call,
+    (db_clause_succeeded(db_call(Call),8,[Call,'Call'])
+     ;
+     db_clause_retry(db_call(Call),10,[Call,'Call']), fail
+    ) .
+
+db_call(Call) :- db_fail(db_call(Call),13,[Call,'Call']), fail.

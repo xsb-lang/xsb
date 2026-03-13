@@ -105,6 +105,7 @@ struct psc_rec {
   byte *ep;    /* entry point (initted to next word) if pred; filename of pred loaded from if module */
   word load_inst;           /* byte-code load_pred, or jump, or call_forn */
   struct psc_rec *this_psc; /* For callable pred: BC arg: entry-point or foreign entry point */
+  char *filenameptr;
 };
 
 typedef struct psc_rec *Psc;
@@ -183,6 +184,9 @@ pscs can point to jump (or load) to be "equivalent" to this psc. */
 
 #define  psc_set_data(psc, val)     ((psc)->data = val)
 #define  psc_set_name(psc, name)	((psc)->nameptr = name)
+
+#define  psc_get_filename(psc)	((psc)->filenameptr)
+#define  psc_set_filename(psc, name)	((psc)->filenameptr = name)
 
 #define set_forn(psc, val) {                   \
     cell_opcode(get_ep(psc)) = call_forn;      \

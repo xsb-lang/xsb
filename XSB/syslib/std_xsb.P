@@ -362,8 +362,8 @@ standard_symbol((nospy), 1, debugger).
 standard_symbol((not), 1, standard).
 standard_metapredicate((not), 1, 1).
 standard_metapredicate_template((not),1,(0)).
-
 standard_symbol((notrace), 0, debugger).
+standard_symbol((novscode), 0, debugger).
 standard_symbol(number, 1, standard).
 standard_symbol(number_chars, 2, standard).     % ISO
 standard_symbol(number_codes, 2, standard).	% ISO
@@ -415,8 +415,9 @@ standard_symbol(reconsult, 2, consult).
 standard_symbol(rename, 2, shell).		
 standard_symbol(repeat, 0, standard).
 standard_symbol(reset_dcg_mode,0,dcg).
-
 standard_symbol(retract, 1, assert).
+standard_symbol(unget_char, 2, standard).	
+
 standard_metapredicate(retract,1,1).
 standard_metapredicate_template(retract,1,(:)).
 
@@ -587,6 +588,7 @@ standard_symbol(subsumes_term,2,subsumes).
 
 
 standard_symbol(var, 1, standard).
+standard_symbol(vscode, 0, debugger).
 
 standard_symbol(walltime, 1, standard).
 
@@ -663,6 +665,9 @@ standard_symbol(brat_undefined,0,xsbbrat).
 standard_symbol(floundered_undefined,1,xsbbrat).
 standard_symbol(cs_undef,0,xsbbrat).
 standard_symbol(restraint_number_of_answers,0,xsbbrat).
+
+standard_symbol(enterclause, 0, debugger).
+
 */
 
 /*

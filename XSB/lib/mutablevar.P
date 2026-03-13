@@ -26,9 +26,10 @@
 	create_mutable/2,
 	get_mutable/2,
 	update_mutable/2,
-	is_mutable/1.
+	is_mutable/1,
+	delete_mutable/1 .
 
-:- import get_attr/3, put_attr/3 from machine.
+:- import get_attr/3, put_attr/3, del_attr/2 from machine.
 
 :- import install_verify_attribute_handler/4 from machine.
 
@@ -45,3 +46,6 @@ update_mutable(Val,Mutable) :-
 
 is_mutable(Mutable) :-
 	get_attr(Mutable,'$mutable',_).
+
+delete_mutable(Mutable) :-
+	del_attr(Mutable,'$mutable') .

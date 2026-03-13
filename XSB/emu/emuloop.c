@@ -89,6 +89,7 @@
 #include "tables_i.h"
 #include "slgdelay.h"
 #include "table_inspection_defs.h"
+#include "codepos.h"
 
 #ifndef MULTI_THREAD
 BTNptr NodePtr, Last_Nod_Sav;
@@ -669,9 +670,11 @@ contcase:     /* the main loop */
   }
 #endif
   //fprintf(logfile,"%x\n",*lpcreg);
+
   switch (*lpcreg) {
 #endif
-    
+    //printf("lpcreg %x\n",*lpcreg);
+    //fflush(stdout);
   XSB_Start_Instr(getpvar,_getpvar)  /* PVR */
     Def2ops
     Op1(Variable(get_xvx));
@@ -808,6 +811,43 @@ contcase:     /* the main loop */
     ADVANCE_PC(size_xxx);
     nunify_with_attv(op1);
   XSB_End_Instr()
+
+
+  XSB_Start_Instr(codepos,_codepos) /* PPR */
+    //printf("\nCODEPOS ENTERED!\n");
+    Def2ops
+    //op1 = *(pw)(lpcreg[3]);
+    //op2 = *(pw)(lpcreg[4]);
+    Op1(get_xxa);  /* num to op1 */
+    Op2(get_xxxn);  /* num to op2 */
+    // Op2(get_xxxxi);
+    ADVANCE_PC(size_xxxX);
+    //Op2(get_xxxxi);  /* num to op2 */
+    //op2 = *(pw)(lpcreg+sizeof(Cell));
+
+    //(*(CPtr)(lpcreg+sizeof(Cell)))
+    //Op2(lpcreg[4]);
+    //op2 = (Cell)((Cell)lpcreg + sizeof(Cell)*2);
+    //op2 = *(pw)(lpcreg+sizeof(Cell));
+    // Def2ops
+    // Op2(get_xxxn); /* num in op2 */
+    // ADVANCE_PC(size_xxxX);    
+    //printf("\nCODEPOS new!%d\n",(int) op1);
+
+    //uncomment this to actually do something
+    //update_codepos(CTXTc (int)(op1),CTXTc (int)(op2));
+    
+    // if (flags[GET_CODEPOS] == 0) {
+    //   update_codepos(CTXTc (int)(op1));
+    // }
+    // else if (flags[GET_CODEPOS] == 1) {
+    //   flags[GET_CODEPOS] = 2;
+    //   update_codepos(CTXTc (int)(op1));
+    // }
+    // else {}
+    
+  XSB_End_Instr()
+
 
 /* TLS: Need trailing here: for a full explanation, see "A Note on
    Trailing in the SLGWAM on my web page. */

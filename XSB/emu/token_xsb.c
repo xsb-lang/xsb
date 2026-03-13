@@ -52,12 +52,12 @@
   }\
 }
 
-#define update_line_number(card)		\
+#define update_line_number(card,lineDiff)		\
   do {						\
     if (card) {					\
       int i;					\
       i = unset_fileptr(card);			\
-      open_files[i].line_number += 1;		\
+      open_files[i].line_number += lineDiff;		\
       open_files[i].pos_at_line = ftell(card);	\
 /*printf("upd %d, ln: %lld, pos: %lld\n",i,open_files[i].line_number,open_files[i].pos_at_line);*/ \
     }						\
@@ -124,6 +124,7 @@ int console_buffer_getc(FILE *card) {
  
 struct CHARS
     {
+        int     preproc;      /* preprocessor call, default # */
         int     eolcom;       /* End-of-line comment, default % */
         int     endeol;       /* early terminator of eolcoms, default none */
         int     begcom;       /* In-line comment start, default / */
@@ -138,6 +139,7 @@ struct CHARS
  
 struct CHARS intab =   /* Special character table */
     {
+        '#',                  /* preproc: preprocessing directive */
         '%',                  /* eolcom: end of line comments */
         -1,                   /* endeol: early end for eolcoms */
         '/',                  /* begcom: in-line comments */
@@ -336,6 +338,8 @@ void unTGetC(int d, FILE *card, STRFILE *instr)
     (instr)->strptr--;
   }
   else unbuff[unbuffind++] = d;
+    if (d == 10) 
+      update_line_number(card,-1);
 }
 #else
 void unTGetC(int d, FILE *card, STRFILE *instr)
@@ -345,8 +349,47 @@ void unTGetC(int d, FILE *card, STRFILE *instr)
     (instr)->strptr--;
   }
   else ungetc(d, card);
+    if (d == 10)   
+    update_line_number(card,-1);
 }
 #endif
+
+int TGetC(FILE *card,STRFILE *instr)
+{
+  #if defined(USE_GETC_UNGETC_BUFFER)
+  int c = (instr ? strgetc(instr) : (unbuffind ? unbuff[--unbuffind] : GetC_1(card)));
+  #elif defined(USE_UNGETC_BUFFER)
+  int c = (instr ? strgetc(instr) : (unbuffind ? unbuff[--unbuffind] : getc(card)));
+  #else
+  int c = (instr ? strgetc(instr) : getc(card));
+  #endif
+  if (c == 10) update_line_number(card,1);
+  return c;
+}
+int TGetCf(FILE *card) 
+{
+  #if defined(USE_GETC_UNGETC_BUFFER)
+  int c = (unbuffind ? unbuff[--unbuffind] : GetC_1(card));
+  #elif defined(USE_UNGETC_BUFFER)
+  int c = (unbuffind ? unbuff[--unbuffind] : getc(card));
+  #else
+  int c = getc(card);
+  #endif
+  if (c == 10) update_line_number(card,1);
+  return c;
+}
+int unTGetCf(int d,FILE *card)
+{
+  #if defined(USE_GETC_UNGETC_BUFFER)
+  return unbuff[unbuffind++] = d
+  #elif defined(USE_UNGETC_BUFFER)
+  return unbuff[unbuffind++] = d
+  #else
+  int c = ungetc(d,card);
+  #endif
+  if (d == 10) update_line_number(card,-1);
+  return c;
+}
 
 /* code_page_1252[code_1252] = codepoint. */
 
@@ -384,37 +427,37 @@ int code_page_1252[256] =
 	0x0070, 0x0071, 0x0072, 0x0073, 0x0074, 0x0075, 0x0076, 0x0077,
  /*	x	y	z	{	|	}	~	DEL	*/
 	0x0078, 0x0079, 0x007A, 0x007B, 0x007C, 0x007D, 0x007E, 0x007F,
- /* 	euro	??	qut	£	¤	¥	¦	§	*/
+ /* 	euro	??	qut	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	*/
 	0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 
- /*	¨	©	ª	«	¬	??	®	??	*/
+ /*	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	??	ï¿½ï¿½	??	*/
 	0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,
- /*	?? 	±	²	³	´	µ	¶	·	*/
+ /*	?? 	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	*/
 	0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
- /*	¸	¹	º	»	¼	??	 ¾	¿	*/
+ /*	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	??	 ï¿½ï¿½	ï¿½ï¿½	*/
 	0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
- /* 	NBSP	¡	¢	£	¤	¥	¦	§	*/
+ /* 	NBSP	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	*/
 	0x00A0, 0x00A1, 0x00A2, 0x00A3, 0x00A4, 0x00A5, 0x00A6, 0x00A7,
- /*	¨	©	ª	«	¬	SHY	®	¯	*/
+ /*	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	SHY	ï¿½ï¿½	ï¿½ï¿½	*/
 	0x00A8, 0x00A9, 0x00AA, 0x00AB, 0x00AC, 0x00AD, 0x00AE, 0x00AF,
- /* 	°	±	²	³	´	µ	¶	·	*/
+ /* 	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	*/
 	0x00B0, 0x00B1, 0x00B2, 0x00B3, 0x00B4, 0x00B5, 0x00B6, 0x00B7,
- /*	¸	¹	º	»	¼	½	¾	¿ 	*/
+ /*	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½ 	*/
 	0x00B8, 0x00B9, 0x00BA, 0x00BB, 0x00BC, 0x00BD, 0x00BE, 0x00BF,
- /* 	À	Á	Â	Ã	Ä	Å	Æ	Ç	*/
+ /* 	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	*/
 	0x00C0, 0x00C1, 0x00C2, 0x00C3, 0x00C4, 0x00C5, 0x00C6, 0x00C7,
- /*	È	É	Ê	Ë	Ì	Í	Î	Ï	*/
+ /*	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	*/
 	0x00C8, 0x00C9, 0x00CA, 0x00CB, 0x00CC, 0x00CD, 0x00CE, 0x00CF,
- /* 	Ğ	Ñ	Ò	Ó	Ô	Õ	Ö	×	*/
+ /* 	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	*/
 	0x00D0, 0x00D1, 0x00D2, 0x00D3, 0x00D4, 0x00D5, 0x00D6, 0x00D7,
- /*	Ø	Ù	Ú	Û	Ü	İ	Ş	ß	*/
+ /*	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	*/
 	0x00D8, 0x00D9, 0x00DA, 0x00DB, 0x00DC, 0x00DD, 0x00DE, 0x00DF, 
- /* 	à	á	â	ã	ä	å	¡	ç	*/
+ /* 	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	*/
 	0x00E0, 0x00E1, 0x00E2, 0x00E3, 0x00E4, 0x00E5, 0x00E6, 0x00E7,
- /*	è	é	ê	ë	ì	í	î	ï	*/
+ /*	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	*/
 	0x00E8, 0x00E9, 0x00EA, 0x00EB, 0x00EC, 0x00ED, 0x00EE, 0x00EF,
- /* 	ğ	ñ	ò	ó	ô	õ	ö	÷ */
+ /* 	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½ */
 	0x00F0, 0x00F1, 0x00F2, 0x00F3, 0x00F4, 0x00F5, 0x00F6, 0x00F7,
- /*	ø	ù	ú	û	ü	ı	ş	ÿ 	*/
+ /*	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½	ï¿½ï¿½ 	*/
 	0x00F8, 0x00F9, 0x00FA, 0x00FB, 0x00FC, 0x00FD, 0x00FE, 0x00FF
    };
 
@@ -897,7 +940,6 @@ char    badradix[]      = "radix not 0 or 2..36";
     -- If encounters the EOF, then return -2. (Baoqiu, 2/16/1997)
 */
 #define MAX_CODEPOINT 1114111
- 
 static int read_character(CTXTdeclc register FILE *card,
 			  register STRFILE *instr, int charset,
 			  register int q)
@@ -910,7 +952,8 @@ BACK:	if (c < 0) {
           if (c == EOF) { /* to mostly handle cygwin stdio.h bug ... */
 READ_ERROR: 
 	    if (!instr && ferror(card)) {
-	      int stream = unset_fileptr(card);
+	      //int stream = 
+        unset_fileptr(card);
 	      xsb_warn(CTXTc "[TOKENIZER] I/O error in file %s: %s on line %d at position %d\n",
 		       input_file_name(card,instr),
 		       strerror(errno),		       
@@ -960,14 +1003,14 @@ READ_ERROR:
             case 'f':		        /* formfeed */
                 return '\f';
             case '\n':		      /* seeing a newline */
-	      //	      while (IsLayout(c = GetCode(charset,card,instr)));
-	        update_line_number(card);
+	      // //	      while (IsLayout(c = GetCode(charset,card,instr)));
+	      //   update_line_number(card,1);
 	        c = GetCode(charset,card,instr); // ignore it
                 goto BACK;
 	    case '\r':  // newline for windows eol?
 	        c = GetCode(charset,card,instr); // ignore it
 		if (c == '\n') {
-		  update_line_number(card);
+		//   update_line_number(card,1);
 		  c = GetCode(charset,card,instr);
 		}
 		goto BACK;
@@ -1080,7 +1123,20 @@ READ_ERROR:
 	      return '\\';  /* give warning? or have flag to give error here */
         }
     }
+
+static int consumePreproc(CTXTdeclc register FILE *card,	/* source file */
+       		     register STRFILE *instr,	/* source string, if non-NULL */
+		     register int endeol)	/* The closing character "!" */
+{
+    register int c;
+    int cnt = 0;
  
+    while ((c = TGetC(card,instr)) >= 0 && c != '\n' && c != endeol && ++cnt) ;
+    // if (c == '\n') update_line_number(card,1);
+    if (c >= 0) c = TGetC(card,instr);
+    return c;
+}     
+
 /*  com0plain(card, instr, endeol)
     These comments have the form
         <eolcom> <char>* <newline>                      {PUNCT}
@@ -1112,7 +1168,7 @@ static int com0plain(CTXTdeclc register FILE *card,	/* source file */
     int cnt = 0;
  
     while ((c = TGetC(card,instr)) >= 0 && c != '\n' && c != endeol && ++cnt) ;
-    if (c == '\n') update_line_number(card);
+    // if (c == '\n') update_line_number(card,1);
     if (c >= 0) c = TGetC(card,instr);
     if (cnt > EOL_COMMENT_WARN_LENGTH) {
       xsb_warn(CTXTc "Extra-long comment to end of line. Bad file format?");
@@ -1155,7 +1211,7 @@ static int com2plain(register FILE *card,	/* source file */
         register int state;
 
         for (state = 0; (c = TGetC(card,instr)) >= 0; ) {
-	    if (c == '\n') update_line_number(card);
+	    // if (c == '\n') update_line_number(card,1);
             if (c == endcom && state) break;
             state = c == astcom;
         }
@@ -1194,6 +1250,192 @@ void realloc_strbuff(CTXTdeclc byte **pstrbuff, byte **ps, int *pn)
   return;
 }
 
+//   case FILE_PEEK_CODE: {
+//     int bufcode;
+//     io_port = (int)ptoc_int(CTXTc 2);
+//     io_port_to_fptrs(io_port,fptr,sfptr,charset);
+//     XSB_STREAM_LOCK(io_port);
+//     bufcode = GetCodeP(io_port);
+//     if (bufcode == EOF)
+//       bufcode = -1;
+//     else {
+//       byte s[5],*ch_ptr;
+//       ch_ptr = codepoint_to_str(bufcode, charset, s);
+//       while (ch_ptr>s){
+// 	ch_ptr--;
+// 	unTGetC(*ch_ptr,fptr,sfptr);
+//       }
+//     }
+//     ctop_int(CTXTc 3, bufcode);
+//     XSB_STREAM_UNLOCK(io_port);
+//     break;
+//   }
+
+static int filePeekCode(int charset, FILE *fptr, STRFILE *sfptr, CTXTdeclc int io_port)
+{
+  int bufcode;
+  // io_port = (int)ptoc_int(CTXTc 2);
+  io_port_to_fptrs(io_port, fptr, sfptr, charset);
+  XSB_STREAM_LOCK(io_port);
+  bufcode = GetCodeP(io_port);
+  if (bufcode == EOF)
+    bufcode = -1;
+  else
+  {
+    byte s[5], *ch_ptr;
+    ch_ptr = codepoint_to_str(bufcode, charset, s);
+    while (ch_ptr > s)
+    {
+      ch_ptr--;
+      unTGetC(*ch_ptr, fptr, sfptr);
+    }
+  }
+  // ctop_int(CTXTc 3, bufcode);
+  XSB_STREAM_UNLOCK(io_port);
+  return bufcode;
+}
+
+int fileReadWhiteSpace(CTXTdeclc int io_port, int prevch)
+{
+  //this initial section is identical to that of GetToken()
+  byte *s;
+  int c, d = 0;
+  int charset;
+  FILE *card;
+  STRFILE *instr;
+
+  tok_printf(("==> GetToken prevch %d\n", prevch));
+  if (strbuff == NULL)
+  {
+    /* First call for GetToken, so allocate a buffer */
+    strbuff = (byte *)mem_alloc(strbuff_len, OTHER_SPACE);
+  }
+  s = strbuff;
+  c = prevch;
+  if ((io_port < 0) && (io_port >= -MAXIOSTRS))
+  {
+    instr = strfileptr(io_port);
+    charset = UTF_8;
+    card = NULL;
+  }
+  else
+  {
+    instr = NULL;
+    SET_FILEPTR_CHARSET(card, charset, io_port);
+  }
+  
+  int done = FALSE;
+  while (!done)
+  {
+    done = TRUE;
+    //printf("token: prevch=%d c=%d\n",prevch,c);
+    switch (InType(c))
+    {
+    case DIGIT:
+      break;
+    case BREAK:
+      // keep reading
+      break;
+    case UPPER:
+      break;
+    case LOWER:
+      break;
+    case SIGN: // -/+*<=>#@$\^&~`:.?
+      tok_printf(("In SIGN %c\n", c));
+      //printf("SIGN reached : prevch=%d c=%d\n",prevch,c);
+      //*s = c, d = GetCode(charset, card, instr);
+      ////filePeekCode(FILE *fptr, STRFILE *sfptr, int charset, CTXTdeclc int io_port)
+      *s = c, d = filePeekCode(charset, card, instr, io_port)
+                  tok_printf(("In getWhiteSpace.SIGN.1 nextchar %d\n", d));
+      if (c == intab.begcom && d == intab.astcom)
+      {
+        // actually read in next char in prep for com2plain
+        prevch = c;
+        d = GetCode(charset, card, instr);
+        tok_printf(("In getWhiteSpace.SIGN.ASTCOM"));
+        // ASTCOM:
+        // possible PL/I-style (multi-line, i.e. /**/) comment
+        if (com2plain(card, instr, d, intab.endcom))
+        {
+          SyntaxError(CTXTc eofinrem);
+        }
+        prevch = intab.endcom;
+        c = GetCode(charset, card, instr);
+        done = FALSE;
+      }
+      //printf("preprocessing reached : prevch=%d c=%d\n",prevch,c);
+      if (c == intab.preproc && prevch == '\n')
+      {
+        //printf("preprocessing processing : prevch=%d c=%d\n",prevch,c);
+        c = consumePreproc(CTXTc card, instr, intab.endeol);
+        if (c != -1)
+          prevch = 10;
+        done = FALSE;
+      }
+      break;
+    case NOBLE: // !; (don't form compounds)
+      // possible comment
+      if (c == intab.eolcom)
+      {
+        c = com0plain(CTXTc card, instr, intab.endeol);
+        if (c != -1)
+          prevch = 10;
+        done = FALSE;
+      }
+      break;
+    case PUNCT:  // (),[]|{}%
+      // possible comment
+      d = filePeekCode(charset, card, instr, io_port);
+      if (c == intab.eolcom)
+      {
+        c = com0plain(CTXTc card, instr, intab.endeol);
+        if (c != -1)
+          prevch = 10;
+        done = FALSE;
+      }
+      else if (c == intab.begcom && d == intab.astcom)
+      {
+        // goto ASTCOM;
+        // actually read in next char in prep for com2plain
+        d = GetCode(charset, card, instr);
+        tok_printf(("In getWhiteSpace.SIGN.ASTCOM2"));
+        if (com2plain(card, instr, d, intab.endcom))
+        {
+          SyntaxError(CTXTc eofinrem);
+        }
+        prevch = intab.endcom;
+        c = GetCode(charset, card, instr);
+        done = FALSE;
+      }
+      break;
+    case CHRQT:
+      break;
+    case ATMQT:
+      break;
+    case LISQT:
+      break;
+    case EOLN:
+      // keep reading
+      prevch = c;
+      c = GetCode(charset, card, instr);
+      done = FALSE;
+      break;
+    case SPACE:
+      // keep reading
+      prevch = c;
+      c = GetCode(charset, card, instr);
+      done = FALSE;
+      break;
+    case EOFCH:
+      break;
+    }
+    if (done)
+    {
+      return c;
+    }
+  }
+  return FALSE; /* to pacify the compiler */
+}
 
 struct xsb_token_t *GetToken(CTXTdeclc int io_port, int prevch)
 {
@@ -1206,7 +1448,6 @@ struct xsb_token_t *GetToken(CTXTdeclc int io_port, int prevch)
 	FILE *card;
 	STRFILE *instr;
 	char message[256];
-
 	tok_printf(("==> GetToken prevch %d\n",prevch));
 	if (strbuff == NULL)
 	  {
@@ -1231,7 +1472,7 @@ START:
 	//	if (c == EOF) xsb_abort("Unexpected EOF in tokenizer");
         switch (InType(c)) {
             case DIGIT:
-	      tok_printf(("In DIGIT %c",c));
+	        tok_printf(("In DIGIT %c",c));
                 /*  The following kinds of numbers exist:
                       (1) unsigned decimal integers: d+
                       (2) unsigned based integers: d+Ro+[R]
@@ -1616,7 +1857,8 @@ case deleted ****/
                 return token;
 
             case EOLN:
-	      if (c == '\n') update_line_number(card);
+            tok_printf(("In EOLN %c",c));
+	      // if (c == '\n') update_line_number(card,1);
             case SPACE:
 	      tok_printf(("In EOLN/SPACE %c",c));
 	      c = GetCode(charset,card,instr);

@@ -1,0 +1,453 @@
+:- compiler_options([sysmod, xpp_on]).
+#include "flag_defs_xsb.h"
+#include "standard.h"
+#include "char_defs.h"
+
+%:- import log/1, assertN/1 from ut.
+%:- import wl/1, wl/2,wl/3,wl/4,wl/5,wl/6,wl/7,wl/8, wl/9, wl/10 from ut.
+%:- import range_call/4, range_assert/3, range_retractall/4 from range_trees.
+%:- import stat_flag/2, stat_set_flag/2, slash/1 from machine.
+%:- import file_exists/1 from standard .
+
+%:- export mcall/2 .
+
+% test of whether a predicate can be used with clause()
+% machine:conpsc(Head, PSC), machine:psc_type(PSC,Type)
+% Type == 0 means undefined, Type = 2 means private, Type = 1 means usable	
+
+% +,?
+% here, Mod refers to the module that Call0 was called from, not the module Call0 is defined in
+mcall(CallingMod,Call) :-
+	%standard:writeln(mcall(CallingMod,Call)),
+	ut:get(indent,Indents),!,
+	(	Indents2 is Indents + 2,
+		ut:put(indent,NumIndents2) 
+	; 	Indents2 is Indents - 2,
+		ut:put(indent,NumIndents2), fail),
+	ut:writelnls(Indents,[userout],',',[mcall_BEGIN,CallingMod,Call]),
+	% log([mc,mcall_BEGIN,CallingMod,Call]),
+	%(Call =.. X, writeln([decomposition,X]) -> true ; true),
+	(Call = true
+	->	true
+	;
+	% originally i made these succeed, not fail.  why? just a bug? or was there some strange logic?
+	(Call = fail 
+	->	false
+	;
+	(Call = false
+	->	false
+	;
+	(Call = !
+	->	mCut
+	;
+	(Call = mcall(_,_)
+	->	Call
+	;
+	(Call =.. [','|Lits]
+	->	ut:comma_to_list2(Call,Lits1),
+		mcallAnd(Lits1)
+	; %apprarently, need to put this case above the general case for disjunction
+	% internally, XSB represents (A -> B ; C) as ;(->(A,B),C)
+	(Call = (A -> B ; C)
+	->	(mcall(CallingMod,A) -> mcall(CallingMod,B) ; mcall(CallingMod,C))
+	;			
+	(Call = (A -> B)
+	->	(mcall(CallingMod,A) -> mcall(CallingMod,B))
+	;
+	(Call =.. [';'|Lits]
+	->	mcallOr(CallingMod,Lits) 
+	;
+	(Call =.. ['\+',A]
+	->	\+ mcall(CallingMod,A)
+	;	
+	(Call =.. ['_$savecp',A]
+	->	Call
+	;
+	(Call =.. [call,A]
+	->	mcall(CallingMod,A)
+	;	
+	(Call =.. [do_all,A]
+	->	my_do_all(CallingMod,A)
+	;		
+	(Call =.. [once,A]
+	->	once(mcall(CallingMod,A))
+	;	
+	(Call =.. ['=',A,B]
+	->	Call
+	;
+	analyze_call(CallingMod,Call,Mod,Call2,Body),
+	standard:writeln(['call analyzed... ',Mod,Call2,Body]),
+	(var(Body)
+	->	call_opaque(Mod,Call2) 
+	;	call_non_opaque(Mod,CallU,Call,Head,Body))))))))))))))))),
+	ut:writelnls(Indents,[userout],',',[mcall_END,CallingMod,Call]) .
+	%log([mc,mcall_END,CallingMod,Call]) .
+
+analyze_call(CallingMod,Call,Mod,Call2,Body) :-
+	standard:writeln(analyze_call_START(CallingMod,Call,Mod,Call2,Body)),
+	Call =.. Ls,
+	%debugger:trace,
+	Mod:Call2 =.. Ls2,
+	% standard:writeln(analyze_call_START(ls2,Ls2)),
+	% standard:writeln(analyze_call_START(ls,Ls)),
+	%Ls1 = Ls2,
+	% CallX = ':'(parse_new,parse_clauses1(temp,module(sym_tab(_h640,_h641,[401|_h644]),_h635,_h636,_h637,_h638),pos(:-(pos(export(pos(/(pos(q,1),pos(2,1)),1)),1)),1),_h675)),
+	% Call = CallX,
+	% standard:write_canonical(Call),standard:nl,
+	% standard:write_canonical(CallX),standard:nl,
+	% standard:write_canonical(Mod:Call2),standard:nl,
+	% (standard:'='(CallX,Mod:Call2) -> true ; standard:writeln('failed')),
+	(Ls = Ls2
+	->	%the module for analysis is already known
+		standard:writeln('modcall2'),
+		ModToAnalyze0 = Mod
+	;	term_psc(Call, PSC),
+		psc_mod(PSC, ModPSC)
+	->	%Call has already been loaded as code so we use its PSC reacord to obtain Mod
+		% note that ModPSC will never be an "_analysis" module
+		% instead an original source code module
+		standard:writeln('psc'),
+		ModToAnalyze0 = ModPSC,
+		Call2 = Call
+	;	% CallingMod is the module for analysis, at least initially
+		standard:writeln('default'),
+		ModToAnalyze0 = CallingMod,
+		Call2 = Call),
+	standard:writeln([analyze_call1,Call,mod,Mod,call2,Call2,modToAnalyze0,ModToAnalyze0]),
+	Mod = ModToAnalyze0,
+	(once((opaque_module(ModToAnalyze0) ; opaque_call(Mod,Call2)))
+	->	% an opaque call, no need to load in an analysis module
+		true
+		% otherwise, load_dyn in a copy of the original module
+	;	string:concat_atom([ModToAnalyze0,'_analysis'],ModForAnalysis),
+		load_mod_for_analysis(Mod,ModForAnalysis),
+		clause(ModForAnalysis:Call2,Body)) .
+
+opaque_module(Mod) :-
+	once((Mod = usermod
+		;	Mod = standard
+		;	Mod = builtin)) .
+
+opaque_call(Mod,Call) :-
+	standard:functor(Call,Mod,Pred,Arity),
+	std_xsb:standard_symbol(Pred, Arity,Mod) .
+%	;	usermod:hide_this_hide(Pred,Arity)
+%	;	usermod:show_this_hide(Pred,Arity)) .
+
+load_mod_for_analysis(Mod,ModForAnalysis) :-
+	(current_module(ModForAnalysis)
+	->	true
+	;	create_analysis_file(Mod,ModForAnalysis,ModForAnalysisPath),
+		consult:load_dyn(ModForAnalysisPath,z)) .
+
+%reads in a standard .P  module file and writes it out again with a new name and with all the imports coming first
+create_analysis_file(Mod,ModForAnalysis,ModForAnalysisPath) :-
+	loader:unstructure_modname(Mod,0,ModFilePath,ModPars,ModTerm),
+	machine:parse_filename(ModFilePath,Dir,Base,Ext),
+	string:concat_atom([Dir,Base,'.P'],ModPath),
+	string:concat_atom([Dir,ModForAnalysis,'.P'],ModForAnalysisPath),
+	standard:writeln([modPath,ModPath,modForAnalysisPath,ModForAnalysisPath]),
+	%once(string:str_match('/'',ModFile,reverse,Beg,End)),
+	%standard:sub_atom(+Atom,?LeftLength,?CenterLength,?RightLength,?CenterAtom 
+	standard:file_exists(ModPath),
+	stat_flag(CURRENT_INPUT, Stm),
+	standard:open(ModPath,read,Stm2),
+	stat_set_flag(CURRENT_INPUT, Stm2),
+	%standard:repeat,
+	setof:findall(Clause,((
+		xsb_read:file_read(Stm2, Clause, _Variables),
+		Clause = ':-'(import(from(CommaLs,Mod))),
+		Clause \== end_of_file )),
+		Imports),
+	standard:close(Stm2),
+	standard:open(ModPath,read,Stm3),
+	setof:findall(Clause,((
+		xsb_read:file_read(Stm3, Clause, _Variables),
+		Clause \= ':-'(import(from(CommaLs,Mod))),
+		Clause \== end_of_file )),
+		NonImports),
+	standard:close(Stm3), 	%reset CURRENT_INPUT to the file originally being read
+	stat_set_flag(CURRENT_INPUT, Stm),
+	standard:writeln([imports,Imports,nonImports,NonImports]),
+	standard:open(ModForAnalysisPath,write,Stm4),
+	standard:do_all((
+		basics:member(Clause,Imports),
+		standard:writeq(Stm4,Clause),
+		standard:write(Stm4, ' .'),
+		standard:nl(Stm4)
+		)),
+	standard:do_all((
+		basics:member(Clause,NonImports),
+		standard:writeq(Stm4,Clause),
+		standard:write(Stm4, ' .'),
+		standard:nl(Stm4)
+		)),
+	standard:close(Stm4),
+	standard:writeln(create_analysis_file_END) .
+
+% call_opaque() indicates a predicate that we intentionally don't handle with mcall/1 .
+% possibly add case for when standard predicate is not imported
+call_opaque(Mod,Call) :-
+	standard:writeln([call_opaque,Mod,Call]),
+	copy_term(Call,CallU),
+	standard:call(Mod:Call),
+	writeln(blah),
+	earliest_pos(Call,Pos),
+	bind_pos_vars(CallU,Call,Pos) .
+
+call_non_opaque(Mod,Call) :-
+	mcall(Mod,Call) .
+
+earliest_pos(Term,PosEarlyIn,PosEarly) :-
+	(var(Term)
+	->	PosEarly = PosEarlyIn
+	; 	Term = []
+	-> PosEarly = PosEarlyIn
+	;	Term = pos(Term2,Pos)
+	->	earliest(PosEarlyIn,Pos,PosEarly0),
+		earliest_pos(Term2,PosEarly0,PosEarly)
+	;	Term =.. Ls
+	->	earliest_pos_ls(Ls,PosEarlyIn,EarlyPos)
+	;	PosEarly = PosEarlyIn) .
+
+earliest_pos_ls([L|Ls],PosEarlyIn,PosEarly) :-
+	earliest_pos(L,PosEarlyIn,PosEarly0),
+	earliest_pos_ls(Ls,PosEarly0,PosEarly) .
+earliest_pos_ls([],PosEarlyIn,PosEarlyIn) .
+
+% Pos2 is always bound
+earliest(Pos1,Pos2,PosEarly) :-
+	(var(Pos1)
+	->	PosEarly = Pos2
+	;	Pos1 = [Ln1,_,_],
+		Pos2 = [Ln2,_,_],
+		(Ln2 < Ln1
+		->	PosEarly = Pos2
+		;	PosEarly = Pos1)) .
+
+% for each pos(Var,Pos) in Term where Pos is unbound, bind Pos to EarlyPos
+% may need to only bind Pos whose variables were just bound in the uncalled Term
+bind_pos_for_newly_bound(PosIn,Term0,Term) :-
+	(var(Term)
+	->	true
+	; 	Term = []
+	-> true
+	;	Term0 = pos(Term0_2,Pos0),
+		Term = pos(Term_2,Pos)
+	->	(var(Term0_2), nonvar(Term_2), var(Pos)
+		->	Pos = PosIn
+		;	true)
+	;	Term0 =.. Ls0,
+		Term =.. Ls
+	->	bind_pos_for_newly_bound_ls(PosIn,Ls0,Ls)
+	;	true) .
+
+bind_pos_for_newly_bound_ls(PosIn,[L0|Ls0],[L|Ls]) :-
+	bind_pos_for_newly_bound(PosIn,L0,L),
+	bind_pos_for_newly_bound_ls(PosIn,Ls0,Ls) .
+bind_pos_for_newly_bound_ls(PosIn,[],[],EarlyPos) .
+
+%Call may contain posterms
+% call_non_opaque(Mod,CallU,Call,Head,Body) :- 
+% 	%variabilize_pos(Call,CallU),
+% 	CallU = Mod:_ ,
+% 	% copy_term(Body,BodyU),  needed?
+% 	CallU = Head,
+
+% 	deposify(CallU,CallU2),
+% 	deposify(Call,Call2),
+% 	Call2,
+% 	%this unification copies bindings from Call2 to CallU2 to CallU
+% 	CallU2 = Call2,
+% 	%this unification copies bindings from CallU to the original Call
+% 	% at this point, some PX vars may not be bound, so we copy other PY bindings
+
+% 	mcall(Mod,Body),
+% 	bind_pos_vars(CallU,Call) . 
+	%bind_pos_vars(CallU,Call) .
+
+% bind_pos_vars first traverses Call and propagates all pos values upward, 
+% if multiple values are propagated to a parent, the earliest one is used
+% this process obtains an "earliest" PosVal for the entire graph.
+% Next, it binds PosVal to all PX s.t. pos(X,PX) is in the graph and X was bound by this Call
+bind_pos_vars(CallU,Call) :- 
+	propagate_upwards(Call,EarlyPos),
+	bind_unbound_pos(CallU,Call,EarlyPos) . 
+
+% e.g. pos(p(pos(X,PX),pos(3,1)),Y) ==> pos(p(pos(X,PX),pos(3,1)),1)
+propagate_upwards(Term,EarlyPos) :-
+	Term = pos(Term2,Pos),
+	(Term2 = M:Term3
+	->	propagate_upwards(Term3,EarlyPos)
+; 	is_list(Term2)
+	->	propagate_upwards_ls(Term2,EarlyPos)
+;	Term =.. [Func|Args]
+	->	propagate_upwards_ls(Args,EarlyPos0),
+		(earlier(EarlyPos0,Pos), var(Pos)
+		->	Pos = EarlyPos ; true)
+	;	EarlyPos = Pos) .
+
+propagate_upwards_ls([L|Ls],EarlyPosIn,EarlyPos) :-
+	propagate_upwards(L,EarlyPos0),
+	(earlier(EarlyPos0,EarlyPosIn)
+	->	propagate_upwards_ls(Ls,EarlyPos0,EarlyPos)
+	; propagate_upwards_ls(Ls,EarlyPosIn,EarlyPos)) .
+propagate_upwards_ls([],EarlyPosIn,EarlyPosIn) .
+
+
+% Convert every pos(a,b) term in Call2 to pos(A,B). Variables inside the pos() term are not replaced
+variabilize_pos(Call,CallU) :-
+	(is_list(Call) 
+	-> 	variabilize_pos_ls(Call,Call2)
+	;
+	(Call = pos(Arg,Pos)
+	->	(var(Arg) 
+		-> 	Arg2 = Arg
+		;	true),
+		(var(Pos) 
+		-> 	Pos2 = Pos
+		;	true),
+		CallU = pos(Arg2,Pos2)
+	;
+	(Call =.. [Func|Args]
+	->	variabilize_pos(Func,Func2),
+		variabilize_pos_ls(Args,Args2),
+		Call2 =.. [Func2|Args2]
+	;
+	Call2 = Call ))) .
+
+variabilize_pos_ls([Arg|Args],[Arg2|Args2]) :-
+	variabilize_pos(Arg,Arg2),
+	variabilize_pos_ls(Args,Args2) .
+variabilize_pos_ls([],[]) .
+
+/*
+% looks for my_clause2() assertion and if not found, loads in the relevant code file
+% and makes a new my_clause2() assertion
+% Head must be in the form Mod:Pred(Args)
+my_clause(CallingMod,Head,Body) :- 
+(my_clause2(Head,Body)
+->	true
+;
+	analyze_head_file(CallingMod,Head),
+	my_clause2(Head,Body)) .
+
+my_import(CallingMod,Mod,Pred,Arity) :-
+	(my_import2(CallingMod,Mod,Pred,Arity)
+	->	true
+	;
+		analyze_head_file(Head),
+		my_import2(CallingMod,Mod,Pred,Arity)) .
+
+
+
+
+%transform all calls to include the proper module by analyzing imports
+%Call is bound to the form M:Call0
+%CallU the unbound version of Call0 and is pulled from clause()
+analyze_call(CallingMod,Call,CallU,Call2,Body) :-
+	(Call =.. [':'|_]
+	->	Call2 = Call,
+		standard:functor(Call2,Mod,Pred,Arity)
+	;	%imported pred
+		standard:functor(Call,_,Pred,Arity),
+		analyze_imported_module(CallingMod,Pred,Arity,Mod),
+		standard:writeln(modcall,Mod:Call),
+		Call2 = Mod:Call)
+	;	%pred from CallingMod
+		Call2 = CallingMod
+	%obtain the skeleton version
+	variabilize_pos(Call2,CallU),
+	standard:functor(CallU,Mod,Pred,Arity),
+	my_clause(CallU,Body) .
+
+% searches through the CallingMod's associated files (.P, .H) looking for an import of Pred/Arity from Mod.
+analyze_imported_module(CallingMod,Pred,Arity,Mod) :-
+	loader:unstructure_modname(CallingMod,0,CallingModFile,ModPars,ModTerm),
+	standard:writeln([callingMod,CallingMod,pred,Pred,callingModFile,CallingModFile]),
+	machine:parse_filename(CallingModFile,Dir,Base,Ext),
+	(string:concat_atom([Dir,Base,'.H'],Path) ; string:concat_atom([Dir,Base,'.P'],Path)),
+	get_imported_module1(CallingMod,Pred,Arity,Mod,Path), 
+	writeln(['found imported call: ',Mod,':',Pred,Arity]), ! .
+
+get_imported_module1(CallingMod,Pred,Arity,Mod,Path) :-
+	standard:file_exists(Path),
+	standard:writeln([callingMod,CallingMod,path,Path]),
+	stat_flag(CURRENT_INPUT, Stm),
+	standard:open(Path,read,Stm2),
+	stat_set_flag(CURRENT_INPUT, Stm2),
+	standard:repeat,
+	standard:writeln([0,Stm]),
+	%parse_new:open_or_xpp_file(Path,XPP_process),
+	standard:writeln(1),
+	%parse_new:apply_preprocessors(File,Stm2,XPP_process),
+	%standard:call_cleanup((
+	standard:writeln(2),
+	xsb_read_new:file_read(Stm2, Clause0, Variables),
+	xsb_read_new:transform_enhanced_term_to_term(Clause0,Clause),
+	standard:writeln([clause,Clause]),
+	Clause =.. C,
+	standard:write_canonical(Clause),
+	standard:writeln([clause,C]),
+	% C = [C1,D],
+	% D =.. E,
+	% standard:writeln([clause,D,E]),
+	% E = [F,G],
+	% G =.. H,
+	% standard:writeln([clause,E,H]),
+	% H = [I,J],
+	% J =.. K,
+	% standard:writeln([clause,H,K]),
+	% K = [L,M],
+	% standard:writeln([clause,K,L,M]),
+	(	%imported predicate
+		Clause = ':-'(import(from(CommaLs,Mod))),
+		standard:writeln([commals,CommaLs]),
+		basics:comma_to_list(CommaLs,Ls),
+		standard:writeln([ls,Ls]),
+		standard:writeln([pred,Pred,arity,Arity]),
+		basics:member(Pred/Arity,Ls),
+		writeln(['found imported call2: ',Mod,':',Pred,Arity])
+
+	;	%predicate defn found in CallingMod
+		Clause = ':-'(Head,Body),
+		%could there be a case where Mod is defined?
+		functor(Head,_,Pred,Arity),
+		Mod = CallingMod
+	;	Clause == end_of_file), 
+	!,
+	standard:close(Stm), 	%reset CURRENT_INPUT to the file originally being read
+	stat_set_flag(CURRENT_INPUT, Stm),
+	Clause \== end_of_file .
+
+*/
+
+set_preprocessing_done   :- conset(xpp_preprocessing_done,1).
+unset_preprocessing_done :- conset(xpp_preprocessing_done,0).
+preprocessing_is_done    :- conget(xpp_preprocessing_done,1).
+xpp_is_on :- conget(xpp_on,1).
+
+log(Ls) :-
+	standard:writeln(Ls) .
+
+mcallAnd(Mod,[L|Lits]) :-
+	log([g3,mcallAnd,L]),
+	mcall(L),
+	mcallAnd(Mod,Lits) .
+mcallAnd([]) .
+
+mcallOr(Mod,[L|Lits]) :-
+	(	mcall(Mod,L)
+	;
+		mcallOr(Mod,Lits)) .
+
+% why do we have to define a special pred to handle cuts, instead of just call(!)
+mCut.
+mCut :- throw(cut).
+
+my_do_all(Mod,Goal) :- 
+	(	mcall(Mod,Goal), fail
+	; true) .
+
+mCutCall(Mod,Goal) :-
+   catch(mcall(Mod,Goal), cut, fail).

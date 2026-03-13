@@ -39,20 +39,20 @@
 #define USE_GETC_UNGETC_BUFFER 1
 #endif
   
-#if defined(USE_GETC_UNGETC_BUFFER)
-#define TGetC(card,instr) (instr ? strgetc(instr) : (unbuffind ? unbuff[--unbuffind] : GetC_1(card)))
-#define TGetCf(card) (unbuffind ? unbuff[--unbuffind] : GetC_1(card))
-#define unTGetCf(d,card) unbuff[unbuffind++] = d
-#define GetC_1(card) (card == stdin ? console_buffer_getc(card) : getc(card))
-#elif defined(USE_UNGETC_BUFFER)
-#define TGetC(card,instr) (instr ? strgetc(instr) : (unbuffind ? unbuff[--unbuffind] : getc(card)))
-#define TGetCf(card) (unbuffind ? unbuff[--unbuffind] : getc(card))
-#define unTGetCf(d,card) unbuff[unbuffind++] = d
-#else
-#define TGetC(card,instr) (instr ? strgetc(instr) : getc(card))
-#define TGetCf(card) getc(card)
-#define unTGetCf(d,card) ungetc(d,card)
-#endif
+// #if defined(USE_GETC_UNGETC_BUFFER)
+// #define TGetC(card,instr) (instr ? strgetc(instr) : (unbuffind ? unbuff[--unbuffind] : GetC_1(card)))
+// #define TGetCf(card) (unbuffind ? unbuff[--unbuffind] : GetC_1(card))
+// #define unTGetCf(d,card) unbuff[unbuffind++] = d
+// #define GetC_1(card) (card == stdin ? console_buffer_getc(card) : getc(card))
+// #elif defined(USE_UNGETC_BUFFER)
+// #define TGetC(card,instr) (instr ? strgetc(instr) : (unbuffind ? unbuff[--unbuffind] : getc(card)))
+// #define TGetCf(card) (unbuffind ? unbuff[--unbuffind] : getc(card))
+// #define unTGetCf(d,card) unbuff[unbuffind++] = d
+// #else
+// #define TGetC(card,instr) (instr ? strgetc(instr) : getc(card))
+// #define TGetCf(card) getc(card)
+// #define unTGetCf(d,card) ungetc(d,card)
+// #endif
 
 #define PutCode(codepoint,charset,file) {	\
     int cp = codepoint;				\
@@ -99,6 +99,7 @@ extern STRFILE *iostrs[MAXIOSTRS];
 extern struct xsb_token_t *token;
 #endif
 #include "context.h"
+extern int fileReadWhiteSpace(CTXTdeclc int, int);
 extern struct xsb_token_t *GetToken(CTXTdeclc int, int);
 
 extern int intype(int);
@@ -106,6 +107,9 @@ extern int GetCode(int, FILE *, STRFILE *);
 extern int GetCodeP(int);
 extern void unGetC(int, FILE *, STRFILE *);
 extern void unTGetC(int d, FILE *card, STRFILE *instr);
+extern int TGetC(FILE *card,STRFILE *instr);
+extern int TGetCf(FILE *card);
+extern int unTGetCf(int d,FILE *card);
 extern byte *codepoint_to_str(int, int, byte *);
 extern byte *utf8_codepoint_to_str(int, byte *);
 //extern int utf8_strgetc(STRFILE *, int );

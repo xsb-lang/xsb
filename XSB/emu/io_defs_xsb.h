@@ -65,6 +65,7 @@
 #define PUT_FLOAT_DISPLAY_FORMAT 36
 #define WRITE_FLOAT_VAR_FORMAT 37
 #define WRITE_RADIX 38
+#define FILE_UNGET_CHAR  	   39
 
 /* This sequence is for stream properties */
 #define STREAM_FILE_NAME              0

@@ -1,0 +1,10 @@
+\contentsline {figure}{\numberline {1}{\ignorespaces Format of Object Code Files}}{18}{}%
+\contentsline {figure}{\numberline {2}{\ignorespaces Format of the byte code file for a foreign module}}{20}{}%
+\contentsline {figure}{\numberline {3}{\ignorespaces Symbol Table Organization}}{27}{}%
+\contentsline {figure}{\numberline {4}{\ignorespaces Schematic Picture of XSB's Dynamic Code Layout}}{27}{}%
+\contentsline {figure}{\numberline {5}{\ignorespaces Format of a Program Segment in Memory}}{33}{}%
+\contentsline {figure}{\numberline {6}{\ignorespaces Format of a compiled predicate}}{34}{}%
+\contentsline {figure}{\numberline {7}{\ignorespaces The Stack Space Format}}{37}{}%
+\contentsline {figure}{\numberline {8}{\ignorespaces Format of recorded terms}}{38}{}%
+\contentsline {figure}{\numberline {9}{\ignorespaces Schematic Picture of XSB memory layout}}{40}{}%
+\contentsline {figure}{\numberline {10}{\ignorespaces Schematic Picture of Table Space}}{41}{}%

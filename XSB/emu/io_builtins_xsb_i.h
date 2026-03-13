@@ -994,6 +994,43 @@ inline static xsbBool file_function(CTXTdecl)
     XSB_STREAM_UNLOCK(io_port);
     break;
   }
+  case FILE_UNGET_CHAR: {
+    byte *ch_ptr;
+
+    io_port = (int)ptoc_int(CTXTc 2);
+    io_port_to_fptrs(io_port,fptr,sfptr,charset);
+    XSB_STREAM_LOCK(io_port);
+    SET_FILEPTR_CHARSET(fptr, charset, io_port);
+    ch_ptr = (byte *)iso_ptoc_string(CTXTc 3,"unget_char/[1,2]");
+    int len = strlen(ch_ptr);
+    for (size_t i = 0; i < len; i++) { 
+      ch_ptr++;
+    }
+    for (size_t i = 0; i < len; i++) { 
+	    ch_ptr--;
+	    unTGetC(*ch_ptr,fptr,sfptr); 
+    }
+    XSB_STREAM_UNLOCK(io_port);
+    break;     
+  }
+
+// PutCode(utf8_char_to_codepoint(&ch_ptr),charset,fptr);
+    //while (ch_ptr>sch_ptr = '\0'){
+
+  //   bufcode = GetCodeP(io_port);
+  //   if (bufcode == EOF) 
+  //     bufcode = -1;
+  //   else {
+  //     byte s[5],*ch_ptr;
+  //     ch_ptr = codepoint_to_str(bufcode, charset, s);
+  //     while (ch_ptr>s){
+	// ch_ptr--;
+	// unTGetC(*ch_ptr,fptr,sfptr); 
+  //     }
+  //   }
+  //   ctop_int(CTXTc 3, bufcode);
+  //   XSB_STREAM_UNLOCK(io_port);
+
   case FILE_PUT_CHAR: {
     byte *ch_ptr;
 

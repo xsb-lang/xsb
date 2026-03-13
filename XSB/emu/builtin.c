@@ -1206,6 +1206,7 @@ void init_builtin_table(void)
   set_builtin_table(PSC_INSERTMOD, "psc_insertmod");
   set_builtin_table(CALLN, "calln");
 
+  set_builtin_table(FILE_READWHITESPACE, "file_readwhitespace");
   set_builtin_table(FILE_GETTOKEN, "file_gettoken");
   set_builtin_table(FILE_PUTTOKEN, "file_puttoken");
   set_builtin_table(TERM_HASH, "term_hash");
@@ -1395,6 +1396,9 @@ void init_builtin_table(void)
   set_builtin_table(JAVA_INTERRUPT, "setupJavaInterrupt");
   set_builtin_table(FORCE_TRUTH_VALUE, "force_truth_value");
   set_builtin_table(INTERPROLOG_CALLBACK, "interprolog_callback");
+
+  set_builtin_table(PSC_GET_FILENAME, "psc_get_filename");
+  set_builtin_table(PSC_SET_FILENAME, "psc_set_filename");
 }
 
 /* --------------------------------------------------------------------	*/
@@ -1491,6 +1495,17 @@ int builtin_call(CTXTdeclc byte number)
     psc_set_type(psc, (byte)ptoc_int(CTXTc 2));
     break;
   }
+  case PSC_GET_FILENAME: {	/* R1: +PSC; R2: -string */
+    Psc psc = (Psc)ptoc_addr(1);
+    extern_ctop_string(CTXTc 2, psc_get_filename(psc));
+    break;
+  }
+  case PSC_SET_FILENAME: {	/* R1: +PSC; R2: +filename (string): see psc_xsb.h */
+    Psc psc = (Psc)ptoc_addr(1);
+    psc_set_filename(psc, ptoc_longstring(CTXTc 2));
+    break;
+  }
+
   case PSC_PROP: {	/* R1: +PSC; R2: -term */
 			/* prop: as a buffer pointer */
     Psc psc = (Psc)ptoc_addr(1);
@@ -1727,6 +1742,7 @@ int builtin_call(CTXTdeclc byte number)
   case STAT_SET_FLAG: {	/* R1: flagname(+int); R2: value(+int); */
     prolog_int flagval = ptoc_int(CTXTc 2);
     int flagname = (int)ptoc_int(CTXTc 1);
+    printf("Setting flag: %d, Value: %d\n", flagname,(int)flagval);
     if (flagname < MAX_PRIVATE_FLAGS )
     	pflags[flagname] = flagval;
     else flags[flagname] = flagval;
@@ -2173,6 +2189,12 @@ int builtin_call(CTXTdeclc byte number)
     Psc psc = (Psc)ptoc_addr(1);
     if (isstring(get_data(psc))) ctop_string(CTXTc 2, string_val(get_data(psc)));
     else ctop_int(CTXTc 2, (Integer)get_data(psc));
+    break;
+  }
+
+  case FILE_READWHITESPACE: {
+    int result = fileReadWhiteSpace(CTXTc (int)ptoc_int(CTXTc 1),(int)ptoc_int(CTXTc 2));
+    ctop_int(CTXTc 3, result);
     break;
   }
 

@@ -22,7 +22,8 @@
 :- import py_lib_dirs/1 from init_janus as py_lib_dirs/1.
 :- import free_python_object_int/1, py_get_iter_int/5, pyObj_next_int/3  from janusm.
 :- import member/2,memberchk/2 from basics.
-:- import check_callable/3,check_nonvar/2 from error_handler.
+%%:- import check_callable/3,check_nonvar/2 from error_handler.
+:- import check_callable/3 from error_handler.
 
 %% CHANGE WHEN WINDOZE CONFIG IS INCORPORATED
 ?- \+xsb_running_under(windows),
@@ -93,7 +94,7 @@ get_def_vars(Call,Pred,PosArgNbr,Dict):-
 get_def_vars_1(0,_,_Pred,0,[]):-!.
 get_def_vars_1(ArgNbr,Call,Pred,PosArgNbr,VarList):-
     term_arg(Call,ArgNbr,Arg),
-    check_nonvar(Arg,['All arguments of the Python goal ',Call,' in ',Pred/2,' must be nonvar.']),
+    %%check_nonvar(Arg,['All arguments of the Python goal ',Call,' in ',Pred/2,' must be nonvar.']),
 	(Arg = =(A,B) ->    % checking for A = B as argument.
 	 VarList = [A=B|VL1],
 	 ArgNbr1 is ArgNbr-1,

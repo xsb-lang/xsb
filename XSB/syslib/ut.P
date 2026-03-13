@@ -1,0 +1,2166 @@
+?- set_prolog_flag(character_set,utf_8) .
+
+:- export abs/2, agg/3, agg/4, agsum/3, applyToList/3, allPaths/3, append/2, 
+	assertN/1, atomNum/2, bagof1/3, bagofS/4, 
+  bindAllVars/3, bindAllVars2/3, callA/1, cat/2, cat/3, cat2/4, comma_to_list2/2, conget2/2, congetA/2, coninc2/1, 
+  coninc2/2, coninc2/3, conset2/2, consetA/2, consetA/3, convertDefaultResource/2, 
+  copyStream/2, count/2, count/3, createDirIfNone/1, datime_as_string/1, deleteFromList/3, 
+  del/2, depth/2, distinct/2, doEvery/3, doubleMember/3,dotimes/3, dropElement/2,
+  fact/1, failEvery/1, fconget/2, fconinit/1, fconset/2, file_read_line_char_utf8/2,
+  file_read_line_char_uf8/3, findall2/2, firstElement/2, flatten/2, foreach/3,
+  get/2, getenv/2, get_n_from_list/3, geometricMean/2, getOS/1, getRandomNums/4, homeFilePath/2 ,
+  in/2, inLast/2, incr/2, incr/3, ith0/3, ith00/3, ith2/3,
+  lazy_write/1, lazy_write/2, lazy_writeln/1, lazy_writeln/2,
+  len/2, len/3, list_to_commalist/2,  listAvg/2, listMax/2, listMin/2, listProduct/2, listSum/2, 
+  loadModule/2, log/1, log2/2, logAfter/2, logEvery/2, logEvery/3, logIf/2, log_xsb/1, loggingFor/1,
+  min/3, max/3, numToHex/2, moduleLoaded/1, newBinds/2, newBindsReset/1, 
+  optional/1,optional/2,
+  put/2, retractModule/1, retractallFacts/1, round/3, setof2/2, setof2T/2, 
+  setof2TCount/3, setofT/3, setofall/3, setofall2/2, split/3, splitPath/3, splitPath/4,
+  statisticsLog/1, statisticsLog/3, str_repl/4, sub_atom2/7, sublist/2, subst/4, substitute/3, 
+  splitListAtIth/4, substituteWithinList/4, substituteWithinListAtIth/4, 
+  substring2/4, sum/3, succeedEvery/1, sum/2, takeN/3,tans/1, termToAtom/2, test/2, thirdElement/2, 
+  timer/2, timerIncr/2, tite/3, trieCall/2, trieCall/3, trieCallOps/6, 
+  trieCallOps2/5, trieCallOps3/3, trieCount/4, trieCount/5, trie_create/1, 
+  trie/1, trie_drop/1, trie_incr/2, trie_insert/2, trie_insert/3, trie_wl/2, trie_update/3,
+  tfindall2/2, tsetofall/3,
+  tsetofall2/2, turn_off_logging/0, un/2, workingFilePath/2, workingFilePathRandom/1, 
+  writels/1, writels/5, writels1/5, writelnls/1, writelnls/4, writeqlnls/4, 
+  writelntrie/1, writelntrie/4, writelntrie1/4, writeSmt/2, writeSmt/3, writeSmt/4 .
+  
+  :- export wl/1,wl/2,wl/3,wl/4,wl/5,wl/6,wl/7,wl/8,wl/9,wl/10,wl/11,wl/12,wl/13,wl/14,wl/15,wl/16,wl/17 .
+
+%:- import javaMessage/2, javaMessage/3 from usermod.
+:- import javaMessage/2 from usermod.
+:- import term_to_atom/2, substring/4, concat_atom/2 from string.
+:- import workingFile/2 from usermod.
+:- import ith/3 from basics.
+%:- import setof/3, '^'/2 from setof . 
+:- import setof/3 from setof . 
+:- import gensym/2, conset/2, coninc/1, conget/2 from gensym.
+:- import new_trie/1, trie_retractall/2, trie_intern/2, trie_interned/2  from intern.
+%:- import new_trie/1, trie_retractall/2, trie_intern/2, trie_interned/2, trie_interned/4 ,
+%   trie_pras_delete/2   from intern.
+:- import new_trie/1, trie_retractall/2, trie_intern/2 from intern.
+:- import filterReduce/4 from aggregs .
+:- import create_mutable/2, get_mutable/2, update_mutable/2, is_mutable/1 from mutablevar.
+
+:- dynamic '_$fcon'/2, javaMessageAvailable/0, moduleLoaded/1,
+	   trie/1, trie/2, trie2/1,timer_last_time/1.
+
+% :- table loggingFor/1 as subsumptive .
+% :- table_index(loggingFor/1,[1,0]) .
+
+%% asserts the tags that should be logged against
+:- dynamic loggingTags/1 . 
+loggingTags([gc,true,t,aif,xhyp,shared,dereify,xverbose,debug,salience,
+  xmatch,cluster,ta2,ta3,init,gta,
+  smtct,count1,count2,active,agsum,outputTA2,pipeline,xsetof,xsmt,xsc,test,
+  index, canonicalize, vmeasure,ref_augmentation,analytics]).
+
+%a global trie for utility usage - be sure to use it with gensym'ed terms (as does setof2T/2) to avoid clashing with other calls
+?- (\+ trie(T) -> 
+		intern:trie_create(T,[]), 
+		assertN(trie(T))).
+?- (\+ trie2(T) ->
+	intern:trie_create(T,[type(pras)]), 
+	assertN(trie2(T))).
+
+?- (current_predicate(M:javaMessage/2) -> assertN(ut:javaMessageAvailable) ; true) .
+	
+:- dynamic logging_off/0.
+
+% ?- do_all(( loggingFor(Tag) )) .
+
+:- dynamic timer_last_time/2 .
+:- index(timer_last_time/2,trie).
+?- retractall(ut:timer_last_time(_,_)) .
+
+:- dynamic time/2 .
+:- index(time/2,trie).
+?- retractall(ut:time(_,_)) .
+
+:- dynamic numcalls/2 .
+:- index(numcalls/2,trie).
+
+:- dynamic loggingFor/1 .
+:- index(loggingFor/1,trie) .
+
+
+?- retractall(ut:numcalls(_,_)) .
+
+turn_off_logging() :- 
+    retractall(logging_off),
+    assertN(logging_off) .
+
+resetLoggingCounts() :-
+	do_all((
+		ut:loggingFor(Tag),
+		ut:del(doEvery(Tag),_),
+		ut:del(logEvery(Tag,_),_)
+	)) .
+	
+?- resetLoggingCounts.
+
+%loggingFor(Tag) :- loggingTags(Tags), in(Tag, Tags) .
+
+?- do_all(( loggingTags(Tags), in(Tag, Tags), assert(loggingFor(Tag)) )) .
+
+%% logging system that only prints out lists.  The first list member is a tag (e.g. 'agsum'); only tags for which logging(TagList), in(Tag,TagList)
+%% is true are actually logged.
+log(_) :- logging_off,!.
+log([Tag,First|List]) :-
+  loggingFor(Tag),
+  datime_as_string(Date),
+  machine:epoch_milliseconds(Sec,MSec),
+  AList = [Date,elapsed(Sec,MSec),Tag,First|List],
+  pad(AList,AListPad),
+  LogTerm =.. [log|AListPad],
+  writeq(LogTerm),writeln('.'),!.
+log(_Item) :- !.
+
+pad(AList,AListPad):-
+    AList = [Date,Elapsed,Tag,First|Rest],
+    pad_1(Rest,ARest),
+    AListPad = [Date,Elapsed,Tag,First|ARest].
+
+pad_1([],['','','']):- !.
+pad_1([H1],[H1,'','']):- !.
+pad_1([H1,H2],[H1,H2,'']):- !.
+pad_1([H1,H2,H3],[H1,H2,H3]):- !.
+pad_1([H1,H2,H3|Rest],[H1,H2,H3|Rest]).
+
+%logR(Str,Ls) :-
+%	(Ls == [] ->
+%		cat([Str,']'],Str2)
+%	;
+%		cat2(Ls,',',LsStr,[]),
+%		cat([Str,',',LsStr,']'],Str2)),
+%	writeln(Str2) .
+
+%logR([Item|List],Str) :-
+%  term_to_atom(Item,A),
+%  str_cat(Str, ', ', Str2),
+%  str_cat(Str2,A,StrF),
+%  logR(List,StrF),!.
+%logR([],Str) :-
+%  str_cat(Str,']\n',StrF),
+/*
+%cfa
+%  (current_predicate(_M:javaMessage/2) ->
+%       javaMessage('java.lang.System'-out, print(string(StrF))) ; write(StrF)) .
+	nl,
+	write(StrF) .
+  %(javaMessageAvailable ->
+  %  javaMessage('java.lang.System'-out, print(string(StrF))) ; write(StrF)) .
+*/
+
+%every time we reach Rate occurences, log the next NumConsecutive occurrences
+%one must include a Tag2 in the list that helps isolate the counts of this particular call
+logEvery(Rate,NumConsecutive,[Tag,Tag2|Rest]) :- 
+  ((loggingFor(Tag),
+    Rate > 0,
+    %string:term_to_atom(Tag2,Tag2A),
+    %ut:cat([counter,Tag,Tag2A],Id),
+    %gensym:coninc(Id,Num),
+    %using incr instead of coninc allows us to reset all these counts when ut is re-loaded
+    ut:incr(logEvery(Tag,Tag2),1,Num),
+    Num2 is rem(Num,Rate),
+    Num2 < NumConsecutive) -> 
+      List = [Tag,Tag2|Rest],
+      log(List) ; 
+      true),
+  flush_output() .
+
+%log an output every Rate occurences
+%one must include a Tag2 in the list that helps isolate the counts of this particular call
+logEvery(_Rate,_Tags) :- logging_off,!.
+logEvery(Rate,[Tag,Tag2|Rest]) :- 
+  logEvery(Rate,1,[Tag,Tag2|Rest]) .
+
+% make a Call every Rate occurrences
+% always succeed regardless of the Call outcome
+doEvery(Tag,Rate,Call) :-
+  %write('.'),
+	(	ut:incr(doEvery(Tag),1,Val),
+  	Val2 is Val rem Rate,
+  	Val2 == 0,
+  	Call,
+		fail
+	;
+		true), ! .
+
+succeedEvery(Rate) :-
+  gensym:coninc(succctr,Num),
+  Num2 is rem(Num,Rate),
+  (Num2 == 0 -> true ; false). 
+
+logAfter(Num,List) :- 
+  gensym:coninc(counter,Num2),
+  (Num2 > Num, log(List) ; true) .  
+  
+logIf(Call,List) :-
+    Call,
+    log(List),!.
+logIf(_Call,_List) .
+  
+failEvery(Rate) :-
+   gensym:coninc(failctr,Num),
+   Num2 is rem(Num,Rate),
+   (Num2 == 0 -> false ; true). 
+
+%% syntactic sugar for member
+in(El,List) :- nonvar(List), basics:member(El,List).
+
+len(List,Len) :-
+  (var(List) -> 
+    throw(ut_len_error(var_list))
+  ;
+    basics:length(List,Len)).
+
+%% three-valued len() predicate that can be set to not fail if the list is a variable
+len(List,Ln,Flag) :- 
+(nonvar(List) -> basics:length(List,Ln) ;
+ (Flag = fail -> false ; Ln = Flag)) .
+
+%% Like basics:ith, but you can use negative numbers for the index and get that number of elements from the end of the list
+%% e.g. Index = -1 gets you the last element of the list, Index = -2 gets you the second to last, etc.
+ith2(Index,List,Element) :-
+  (Index >= 0 ->
+    basics:ith(Index,List,Element) ;
+    len(List,Len),
+    Index2 is Len + Index + 1,
+    basics:ith(Index2,List,Element) ) .
+
+%% syntactic sugar for the prolog substring command that allows you to bind either Beg/End or Sub
+substring2(Str,Beg,End,Sub) :- 
+%writeln([ssStr,Str,Beg,End,Sub]),
+(nonvar(Sub) -> 
+ substring(Str,Beg,End,Sub2),Sub == Sub2 ;
+ substring(Str,Beg,End,Sub)) .
+
+% loading function that tracks whether a data module is loaded 
+loadModule(ModuleName, ModulePath) :-
+	consult:load_dync(ModulePath, a),
+	assertN(moduleLoaded(ModuleName)) .
+
+%--------
+
+wl(A) :- wl1([A]) .
+wl(A,B) :- wl1([A,B]) .
+wl(A,B,C) :- wl1([A,B,C]) .
+wl(A,B,C,D) :- wl1([A,B,C,D]) .
+wl(A,B,C,D,E) :- wl1([A,B,C,D,E]) .
+wl(A,B,C,D,E,F) :- wl1([A,B,C,D,E,F]) .
+wl(A,B,C,D,E,F,G) :- wl1([A,B,C,D,E,F,G]) .
+wl(A,B,C,D,E,F,G,H) :- wl1([A,B,C,D,E,F,G,H]) .
+wl(A,B,C,D,E,F,G,H,I) :- wl1([A,B,C,D,E,F,G,H,I]) .
+wl(A,B,C,D,E,F,G,H,I,J) :- wl1([A,B,C,D,E,F,G,H,I,J]) .
+wl(A,B,C,D,E,F,G,H,I,J,K) :- wl1([A,B,C,D,E,F,G,H,I,J,K]) .
+wl(A,B,C,D,E,F,G,H,I,J,K,L) :- wl1([A,B,C,D,E,F,G,H,I,J,K,L]) .
+wl(A,B,C,D,E,F,G,H,I,J,K,L,M) :- wl1([A,B,C,D,E,F,G,H,I,J,K,L,M]) .
+wl(A,B,C,D,E,F,G,H,I,J,K,L,M,N) :- wl1([A,B,C,D,E,F,G,H,I,J,K,L,M,N]) .
+wl(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O) :- wl1([A,B,C,D,E,F,G,H,I,J,K,L,M,N,O]) .
+wl(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P) :- wl1([A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P]) .
+wl(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q) :- wl1([A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q]) .
+
+wl1(Ls) :-
+  basics:reverse(Ls,LsR),
+  wl1a(LsR,OutLs1,OptLs1),
+  basics:reverse(OutLs1,OutLs2),
+  wl2(OutLs2,OptLs1) .
+
+wl1a([L|Ls],OutLs,OptLs) :-
+  wl1a(Ls,OutLs1,OptLs1),
+  (nonvar(L), 
+    ( L = (surr = Surr)
+    ;
+      L = (sep = Sep)
+    ;
+      L = (end = End)
+    ;
+      L = (trunc = Truncate)) ->
+    OutLs = OutLs1,
+    OptLs = [L|OptLs1]
+  ;
+    OutLs = [L|OutLs1],
+    OptLs = OptLs1 ) .
+wl1a([],[],[]) .
+
+wl2(Ls,Options) :-
+  termsToAtom(Ls,Atom,Options),
+  (ut:in((stm = Stm),Options) -> true ; Stm = userout),
+  write(Stm,Atom), ! . % do not delete the cut, because somehow wl1() backtracks
+
+% Options (e.g. surr = '[') include:
+%surround - surr can be '[','(',null).  This is '[' by default.
+%separator - sep can be anything, but is ', ' by default.
+%stream - stm can be anything, but is userout by default
+%if stm=X is included, a string is written to var X
+termsToAtom(Ls,Atom,Options) :-
+  ut:put(surr,'['),
+  ut:put(sep,', '),
+  ut:put(end,'\n'),
+  ut:put(trunc,120),
+  do_all((
+    ut:in(O,Options),
+    (O = (surr = Surr) -> 
+      ut:put(surr,Surr) ; true),
+    (O = (sep = Sep) -> 
+      ut:put(sep,Sep) ; true),
+    (O = (end = End) -> 
+      ut:put(end,End) ; true),
+    (O = (trunc = Truncate) -> 
+      ut:put(trunc,Truncate) ; true)          
+  )),
+  ut:get(surr,Surr),
+  ut:get(sep,Sep),
+  ut:get(end,End),
+  ut:get(trunc,Truncate),
+  %write(Surr),
+  wl3(Ls,Sep,Terms0),
+  (Surr == '[' -> 
+    %writeln(']')
+    Surr2 = ']'
+  ;
+  (Surr == '(' -> 
+    %writeln(')')
+    Surr2 = ')'
+  ;
+    Surr2 = Surr)),
+  append([[Surr],Terms0,[Surr2],[End]],Terms),
+  findall(Atom,(ut:in(Term,Terms),term_to_atom(Term,Atom0),ut:truncate(Atom0,Truncate,Atom)),Atoms),
+  ut:cat(Atoms,Atom) .
+
+wl3([L|Ls],Sep,Terms) :-
+  %write(L),
+  wl3(Ls,Sep,Terms2),
+  (Ls \== [] ->
+    Terms = [L,Sep|Terms2]
+  ; 
+    Terms = [L|Terms2]) .
+wl3([],_,[]) .
+
+termsToAtom(Terms,Atom) :-
+  findall(Atom,(ut:in(Term,Terms),term_to_atom(Term,Atom)),Atoms),
+  ut:cat(Atoms,Atom) .
+
+
+%% write all the content of trie TR to userout
+writelntrie(Tr) :-
+writelntrie(0,[userout],'',Tr).
+
+writelntrie(Ind,Streams,Sep,Tr) :-
+(do_all (in(Stream,Streams),
+writelntrie1(Ind,Stream,Sep,Tr))).
+
+writelntrie1(Ind,Stream,Sep,Tr) :-
+  dotimes(Ind,_,write(Stream,' ')),
+  flush_output(Stream),
+  (do_all (
+    intern:trie_unify(Tr,X),
+    write(Stream,X),
+    flush_output(Stream),
+    (nonvar(Sep) -> write(Stream,Sep) ; true),
+    flush_output(Stream) )) .
+
+%% write a list of symbols to userout
+writelnls(L) :-
+  writelnls(0,[userout],'',L).
+
+writelnls(NumIndents,Streams,Sep,L) :-
+  writels(NumIndents,Streams,Sep,false,L),
+  writels(0,Streams,'',false,['\n']) .
+
+% use writeq to write a list L of elements out to each stream in Streams, followed by a newline
+writeqlnls(NumIndents,Streams,Sep,L) :-
+  writels(NumIndents,Streams,Sep,true,L),
+  writels(0,Streams,'',false,['\n']) .
+
+%% write a list of symbols L to all the streams in the list Streams
+%% NumIndents specifies the numbers of spaces to write before writing the rest
+%% between each element of L, write the separator Sep
+%% if Quoted == true, then use writeq(), otherwise use write()
+writels(NumIndents,Streams,Sep,Quoted,L) :-
+  (is_list(Streams) ->
+	  do_all((
+	    ut:in(Stream,Streams),
+	    ut:writels1(NumIndents,Stream,Sep,Quoted,L) ))
+	;
+		ut:writels1(NumIndents,Streams,Sep,Quoted,L) ) .
+
+writels1(NumIndents,Stream,Sep,Quoted,Ls) :-
+  dotimes(NumIndents,_,write(Stream,' ')),
+  writels2(Stream,Sep,Quoted,Ls) .
+
+writels2(Stream,Sep,Quoted,[L|Ls]) :-    
+  %flush_output(Stream),
+  (Quoted ->
+   writeq(Stream,L) ;
+   write(Stream,L)),
+  %flush_output(Stream),
+  (nonvar(Sep) -> write(Stream,Sep) ; true),
+  %flush_output(Stream),!,
+  !,
+  writels1(-1,Stream,Sep,Quoted,Ls).
+writels2(Stream,_Sep,Quoted,[L]) :-
+  \+ is_list(L),
+  (Quoted ->
+   writeq(Stream,L) ;
+   write(Stream,L)),
+  %flush_output(Stream),
+  !.
+writels2(_Stream,_,_Quoted,[]) :- 
+  %flush_output(Stream),
+  !.
+writels2(Stream,_Sep,Quoted,L) :-
+  \+ is_list(L),
+  (Quoted ->
+   writeq(Stream,L) ;
+   write(Stream,L)),
+  %flush_output(Stream),
+  !.
+
+lazy_writeln(Ostr,[A|B]):-
+    concat_atom([A|B],Atom),
+    writeln(Ostr, Atom).
+lazy_writeln([A|B]):-
+    concat_atom([A|B],Atom),
+    writeln(Atom).
+
+lazy_write(Ostr,[A|B]):-
+    concat_atom([A|B],Atom),
+    write(Ostr, Atom).
+lazy_write([A|B]):-
+    concat_atom([A|B],Atom),
+    write(Atom).
+%% syntactic sugar for findall
+%%all(Call,Answers) :-
+%%findall(Call,Call,Answers).
+
+%% backtracking setof - this will succeed for each unique binding of Goal
+%% CAUTION - if you use this, be aware that its setof() semantics may require "^" to work properly
+setof2(Var,Goal) :-
+  setof:setof(Var,Goal,L),
+  in(Var,L).
+
+findall2(Var,Goal) :-
+  findall(Var,Goal,L),
+  in(Var,L).
+
+setofall(Var,Goal,List) :- 
+  findall(Var,Goal,List0),
+  sort(List0,List).
+  
+setofall2(Var,Goal) :- 
+  setofall(Var,Goal,List),
+  in(Var,List).
+
+%using the name of the SWI version
+distinct(Var,Goal) :-
+	setofall2(Var,Goal) .
+  
+tsetofall(Var,Goal,List) :- 
+  tfindall(Var,Goal,List0),
+  sort(List0,List).
+  
+tsetofall2(Var,Goal) :- 
+  tsetofall(Var,Goal,List),
+  in(Var,List).
+
+tfindall2(Var,Goal) :- 
+  tfindall(Var,Goal,List),
+  in(Var,List).
+  
+
+    
+%% count aggregation
+count(Var,Goal,Count) :- 
+	findall(Var,Goal,Matches),
+	len(Matches,Count).
+
+%% sum aggregation
+agsum(Var,Goal,Sum) :- 
+  %log([agsum,Var,Sum,Goal]),
+	findall(Var,Goal,Matches),
+	sum(Matches,Sum) .
+	%log([agsum,end,Var,Sum,Goal]) .
+	
+%% sum a list
+sum([L|Ls],Sum) :-
+  sum(Ls,Sum2),
+  Sum is L + Sum2.
+sum([],0).  
+
+%% absolute value of X
+abs(X,Abs) :- number(X), (X < 0,Abs is -X ; X >= 0,Abs is X) .
+
+%% convert a number in atom/symbol form A to a prolog number N or the reverse
+%% note that inputting a prolog number A will output the same number N
+atomNum(A,N) :-
+  nonvar(A),
+  (number(A) ->
+    N = A
+  ;
+    is_number_atom(A),
+    atom_codes(A,Codes),
+    wl('XXXXXXX',A,Codes),
+    number_codes(N,Codes)).
+atomNum(A,N) :-
+  var(A),nonvar(N),
+  number_codes(N,Codes),
+  atom_codes(A,Codes).
+
+tans(Call) :-
+log([t,tans,Call]),
+tables:get_calls(Call,Ent,Ret),
+tables:get_returns(Ent,Ret),
+log([xgta,Call]).
+
+%%tabled soft if-then
+tite(If,Then,_Else) :-
+  If ,
+  Then .
+tite(If,_Then,Else) :-
+  not_exists(If),
+  Else .
+  
+%% do something N times
+dotimes(N,X,ToDo) :-
+  (do_all 
+    (basics:between(1,N,X), ToDo)).
+
+%% convert Num to a hex representation digit
+numToHex(Num,Hex) :-
+Num2  is Num+1,
+ith(Num2,[0,1,2,3,4,5,6,7,8,9,a,b,c,d,e,f],Hex),!.
+
+%% get N random numbers between Min and Max
+getRandomNums(N,Min,Max,[Num|Nums]) :-
+N > 0,
+random:random(Min,Max,Num),
+N2 is N - 1,
+getRandomNums(N2,Min,Max,Nums).
+getRandomNums(0,_,_,[]).
+
+%% Given a two-arg predicate Functor(In,Out) and a list, apply Functor to every list member and collect all the outputs
+applyToList(Functor,[In|Ins],[Out|Outs]) :-
+  (Functor = M:F -> 
+    XX ^=.. [F,In,Out],
+    X ^=.. [':',M,XX] ;
+    X =.. [Functor,In,Out] ),    
+  X,
+  applyToList(Functor,Ins,Outs).
+applyToList(_,[],[]).
+
+% for each element of Ls, apply substitutions to it to obtain Newls
+% Subs is a list of substitution pairs <Match,Elts>, where Elts is a list
+% if Match = Elt , then we slot in all Elts in place of Elt
+substitute(Elts,Subs,EltsNew) :-
+	findall(EltNew,(
+		in(Elt,Elts),
+		substitute2(Elt,Subs,EltsNew),
+		in(EltNew,EltsNew) ),
+		EltsNew) .
+
+%only the first substitution to succeed is used
+substitute2(Elt,[Sub|Subs],Elts) :-
+	Sub = [Match,Elts0],
+	(Match = Elt ->
+		Elts = Elts0
+	;
+		substitute2(Elt,Subs,Elts) ).	
+substitute2(Elt,[],[Elt]) .	
+
+% delete Elt from list Ls, returning Ls2
+deleteFromList(Ls,Elt,Ls2) :-
+	basics:ith(Ind,Ls,Elt),
+	listutil:delete_ith(Ind,Ls,Elt,Ls2), ! .
+	
+% substitute Elt2 for Elt within Ls, returning Ls2
+% if Elt2 is var, simply delete Elt without substituting
+substituteWithinList(Ls,Elt,Elt2,Ls2) :-
+	deleteFromList(Ls,Elt,Ls0),
+	(var(Elt2) ->
+		Ls2 = Ls0
+	;
+		Ls2 = [Elt2 | Ls0 ] ) .
+
+%inserts Elt in place of whatever was at index Ind
+substituteWithinListAtIth(Ind,Ls,Elt,Out) :-
+	splitListAtIth(Ind,Ls,Left,Right0),
+	Right0 = [Elt0|Rest],
+	Right = [Elt|Rest],
+	basics:append(Left,Right,Out) .
+
+%splits a list into Left and Right at index Ind
+splitListAtIth(Ind,Ls,Left,Right) :-
+	findall(L,(
+		ut:ith00(Ind0,Ls,L),
+		Ind0 < Ind),
+		Left),
+	findall(R,(
+		ut:ith00(Ind0,Ls,R),
+		Ind0 >= Ind),
+		Right) .		
+
+		
+
+%%*****************************
+%% special purpose bagof statements - deprecated?
+
+%%bagof that always succeeds, even if it returns no items
+%% OutputBlankBind is a flag that says to output one additional Empty bag with no key bindings
+bagofS(Template, Generator, Bag, OutputBlankBind) :-
+	setof:excess_vars(Generator, Template, [], VarList), 
+	(VarList \== []
+	 ->	(Key =.. ['$'|VarList],
+		   setof:findall(Key-Template, Generator, Bags0, []),
+		   %, writeln([1,Bags0]),
+		   setof:keysort(Bags0, Bags), % This performs the groupby
+		   %, writeln([2,Bags]),
+		   setof:pick(Bags, Key, Bag) ;
+		   %, writeln([3,Bag]) 
+		   OutputBlankBind, Bag = []) ;
+	 	  (setof:bfindall(Template, Generator, Bag, []) ; OutputBlankBind, Bag = [])
+		  %%%%Succ!!  Bag \== []	% If Bag=[] then bagof/3 and setof/3 should fail.
+	).
+
+bagof1(Template, Generator, Bag) :-
+	setof:excess_vars(Generator, Template, [], VarList),
+	log([bagof,1,Generator, Template, [], VarList]),
+	(VarList \== []
+	 ->	Key =.. ['$'|VarList],
+	  log([bagof1,2,Key]),
+		setof:findall(Key-Template, Generator, Bags0, []),
+		setof:keysort(Bags0, Bags), % This performs the groupby
+		log([bagof1,3,Bags,Bags0]),
+		setof:pick(Bags, Key, Bag),
+		log([bagof1,4,Key,Bag])
+	 ;	setof:findall(Template, Generator, Bag, []),
+		Bag \== []	% If Bag=[] then bagof/3 and setof/3 should fail.
+	).
+
+%%********************
+%% trie operations
+
+setofT(Trie,Template,Call) :-
+  %use our own custom prefix
+  gensym:gensym(setofT,Sym),
+  do_all((
+    log([setof,2,Sym,Template,Call]),!,
+    Call,
+    log([setof,3,Sym(Template),Call]),
+    intern:trie_insert(Trie,Sym(Template)) )).
+
+setof2T(Template,Call) :-
+  trie(Trie),
+  %intern:trie_create(Trie,[]),
+  %use our own custom prefix
+  gensym:gensym(setof2T,Sym),
+  log([f,0,Sym]),!,
+  ( is_list(Template),
+    Template2 =.. [Sym|Template]
+  ;
+    var(Template),
+    Template2 =.. [Sym,Template]
+  ;
+    compound(Template),
+    Template =.. [_|Rest],
+    Template2 =.. [Sym|Rest]),
+  log([f,1,Sym]),!,
+  %call_cleanup((
+  (
+    log([f,2,Template,Call]),!,
+    Call,
+    log([f,3,Template2,Call]),
+    (\+ intern:trie_unify(Trie,Template2) ->
+      log([f,4,Template2,Call]),
+       intern:trie_insert(Trie,Template2)
+    ;
+      false)
+  ;
+    log([t,5,Template2,Call]),
+    intern:trie_bulk_delete(Trie,Template2),!,fail).
+
+
+
+%this version of the code was meant to address some variable binding case that I cannot recall
+%however, it backtracks in an exponential way - it is unclear why
+%%setof2TWrong(Template,Call) :-
+%  trie(Trie),
+%  %intern:trie_create(Trie,[]),
+%  %use our own custom prefix
+%  gensym:gensym(setof2T,Sym),
+%  writeln([setof,1,Sym]),
+%  %these lines allow us to bind only the vars in Template
+%  copy_term([Template,Call],[Template2,Call2]),
+%  Template2 = Template,!,
+%  %writeln([Template,Call,Template2,Call2]),
+%  call_cleanup((
+%    %writeln([setof,2,Template,Template2,Call,Call2]),
+%    Call2,
+%    %writeln([setof,3,Call,Call2,Template2, Sym(Template)]),
+%      (\+ intern:trie_unify(Trie,Sym(Template))->
+%        intern:trie_insert(Trie,Sym(Template));false)),
+%  intern:trie_bulk_delete(Trie,Sym(_))).
+ 
+%returns the Template value for each successful call, plus how many times that Template succeeded
+ setof2TCount(Template,Call,Num) :-
+  trie(Trie),
+  %use our own custom prefix
+  gensym:gensym(setof2T,Sym),
+  %these lines allow us to bind only the vars in Template
+  copy_term([Template,Call],[Template2,Call2]),
+  Template = Template2,  
+  call_cleanup( (
+    do_all((
+      writeln(Call2),
+      Call2,
+      ut:trie_incr(Trie,Sym(Template))
+    )),
+    intern:trie_unify(Trie,count(Sym(Template),Num)) ),
+  intern:trie_bulk_delete(Trie,Sym(_))).
+
+
+%% delete any X and insert a Y in its place
+%% this is particularly powerful when X and Y share variables, because Y will be bound by the X
+trie_update(Trie,X,Y) :-
+log([trie,'trie_update',Trie,X,Y]),
+(intern:trie_unify(Trie,X) -> intern:trie_bulk_delete(Trie,X) ; true),
+intern:trie_insert(Trie,Y) .
+
+%% for trie content of the form count(Store,Count)
+%% delete the old Count and insert count(Store,Count+1)
+trie_incr(Trie,Store) :-
+%log([trie,trie_incr,Store]),
+(intern:trie_unify(Trie,count(Store,Cn)) -> 
+  intern:trie_delete(Trie,count(Store,Cn)),
+  Cn2 is Cn + 1,
+  log([trie,trie_incr,Cn2]),
+  intern:trie_insert(Trie,count(Store,Cn2)) ; 
+  intern:trie_insert(Trie,count(Store,1))).
+
+%% insert Call into Trie if it is not already there
+trie_insert(Trie,Call) :-
+(intern:trie_unify(Trie,Call) -> 
+  true ; 
+  intern:trie_insert(Trie,Call)).
+
+trie_insert(Trie,Call,ContinueUponFailure) :-
+(intern:trie_unify(Trie,Call) -> 
+  ContinueUponFailure ; 
+  intern:trie_insert(Trie,Call)).
+
+%% destroy a trie
+trie_drop(Trie) :-
+retract(trie(Trie)),
+intern:trie_drop(Trie).
+
+%% create a trie and pass back its ID
+trie_create(Trie) :-
+intern:trie_create(Trie),
+assertN(trie(Trie)).
+
+trie_wl(Trie) :-
+  findall(Call,intern:trie_unify(Trie,Call),Calls),
+  writeln(Calls) .
+
+%%***************
+%% trieCallOps - used for efficient aggregation queries
+
+/* 
+This call is similar in many ways to bagof/3, with the key difference that it does store or return its answers in lists, which are expensive to create and garbage collect.
+Instead, answers are stored in tries, which are either returned for later use or automatically disposed of.  
+
+Parameters:
++Call - A call whose returned answers are further processed to determine the answers to trieCallOps.
++Branch - A term or list whose variables are bound by Call; each distinct binding determines one answer to trieCallOps.
+  These variables are analogous to the vars that are not existentially quantified in bagof.
++Store - A term or list whose variables are bound by call.  These variables should be a superset of those in Branch and the Branch variables should occur first in the term.
++Ops - A list of aggregation operations to be computed from the bindings of Store.  More below.
+?BranchTrie - A trie containing all bound instances of Branch.  When this param is passed null, the trie is not returned and instead separate answers for trieCallOps are returned.
+?StoreTrie - A trie containing all bound instances of Store.  When this param is passed null, the bound instances are never gathered or returned.  This can achieve faster performance.
+
+Each Ops operation takes the form [Op,Param,Result].  The Result is computed for each binding of Branch. The ops and params are as follows:
+  1. [count,_,Result].  Result is a count of the Store bindings for Branch. 
+  2. [sum,Var,Result].  Var should be some variable in Store.  Result is the sum of Var in each of the Store bindings for Branch.
+  3. [testX,Test,Result].  Here, testX is any atom beginning with 'test' : the name of the test.  Multiple tests, each with a different name, are supported.  
+     Result counts the number of Store bindings for which Test returns true.
+Note: when users elect to return BranchTrie and/or StoreTrie, they are responsible for later disposing of them using trie_drop/1.
+*/
+
+trieCallOps(Branch,Store,Call,Ops,BranchTrie,StoreTrie) :-
+    (nonvar(BranchTrie), BranchTrie \= null, BranchTrie = _BranTrie0 ; (var(BranchTrie) ; BranchTrie == null), intern:trie_create(BranchTrie0,[])),log([trie,create,BranchTrie0]),
+    (nonvar(StoreTrie) ; var(StoreTrie),intern:trie_create(StoreTrie,[])),log([trie,create,StoreTrie]),
+    (do_all (
+	 Call,
+	 trieCallOps2(Branch,Store,BranchTrie0,StoreTrie,Ops))),
+    (BranchTrie == null, trieCallOps3(Branch,BranchTrie0,Ops) ; 
+     (BranchTrie == null, intern:trie_drop(BranchTrie0), fail ; BranchTrie \== null, BranchTrie = BranchTrie0)).
+
+trieCallOps2(Branch,Store,BranchTrie,StoreTrie,[Op|Ops]) :-
+    log([trie,trieCallOps2,Branch,Store,BranchTrie,StoreTrie,[Op|Ops]]),
+    Op = [Op2,_,_],
+    (intern:trie_unify(BranchTrie,Op2(Branch,Cn)) -> 
+	 intern:trie_delete(BranchTrie,Op2(Branch,Cn)) ; true),
+    ( nonvar(Cn) ; var(Cn), Cn = 0),
+    log([trie,trieCallOps2a,Op,Cn]),
+    ( Op = [count,_,_],
+      Cn2 is Cn + 1 ;
+      Op = [_,X,_],
+      str_match(sum,Op2,f,0,3),
+      Cn2 is Cn + X ;
+      Op = [_,X,_],
+      str_match(max,Op2,f,0,3),
+      Cn2 is max(Cn,X) ;
+      Op = [_,X,_],
+      str_match(min,Op2,f,0,3),
+      Cn2 is min(Cn,X) ;
+      Op = [_,Test,_],
+      str_match(test,Op2,f,0,4),
+      (Test, Cn2 is Cn + 1 ; \+ Test, Cn2 is Cn) ),
+    log([trie,trieCallOps2b,Op2(Branch,Cn2)]),
+    intern:trie_insert(BranchTrie,Op2(Branch,Cn2)),
+    log([trie,trieCallOps2c,Op2(Branch,Cn2)]),
+    trieCallOps2(Branch,Store,BranchTrie,StoreTrie,Ops).
+trieCallOps2(_Branch,Store,_BranchTrie,StoreTrie,[]) :-
+    (StoreTrie \== null,trie_incr(StoreTrie,Store) ; true) .
+
+trieCallOps3(Branch,BranchTrie,[Op|Ops]) :-
+    log([trie,trieCallOps3,Branch,Op]),
+    Op = [Op2,_,Res],
+    intern:trie_unify(BranchTrie,Op2(Branch,Res)),
+    log([trie,trieCallOps3a,Branch,Op]),
+    trieCallOps3(Branch,BranchTrie,Ops).
+trieCallOps3(_Branch,_BranchTrie,[]).
+
+%**************
+% more trie operations - deprecated?
+
+trieCall(Call,_Count) :-
+    trie_create(Trie),log([trie,create,Trie]),
+    (trieCall(Call,Trie) ; intern:trie_drop(Trie), log([trie,destroy,Trie]), fail).
+
+trieCount(Call,Cn,Destroy,Trie) :-
+    (nonvar(Trie);var(Trie),intern:trie_create(Trie,[])),log([trie,create,Trie]),
+    (do_all (
+	 Call,
+	 trie_incr(Trie,Call) )),
+    (intern:trie_unify(Trie,count(Call,Cn)) ; 
+     (Destroy -> intern:trie_drop(Trie) ; true), log([trie,destroy2,Trie]), fail).
+ 
+trieCount(Store,Call,Cn,Destroy,Trie) :-
+(nonvar(Trie);var(Trie),intern:trie_create(Trie,[])),log([trie,create,Trie]),
+(do_all (
+  Call,
+  trie_incr(Trie,Store) )),
+(intern:trie_unify(Trie,count(Store,Cn)) ; 
+ (Destroy -> intern:trie_drop(Trie) ; true), log([trie,destroy2,Trie]), fail).
+
+%r(1,1). r(1,2). r(1,2).
+%r(2,2). r(2,2). 
+
+trieCall(Branch,Call,BranchTrie) :-
+(nonvar(BranchTrie);var(BranchTrie),intern:trie_create(BranchTrie,[])),log([trie,create,BranchTrie]),
+(do_all (
+  Call,
+  %at this point Branch should be bound by Call
+  trie_insert(BranchTrie,Branch))) .
+
+count(Call,Num) :-
+  gensym:gensym(counter,C),
+  do_all((
+    Call,
+    gensym:coninc(C)
+  )),
+  gensym:conget(C,Num) .
+
+%%***************
+%% traverse a term and bind each of its variables to Val
+%% outputs the BoundVars, but this is a side effect - the real effect is to bind the Term vars
+
+bindAllVars(Term,Val,BoundVars) :-
+term_variables(Term,Vars),
+bindAllVars2(Vars,Val,BoundVars).
+bindAllVars2([V|Vars],Val,[V|BoundVars]) :-
+V = Val,
+bindAllVars2(Vars,Val,BoundVars).
+bindAllVars2([],_,[]).
+
+datime_as_string(Str) :-
+  standard:local_datime(Datime),
+  machine:epoch_milliseconds(_,MillisT),
+  Datime = datime(Year,MonthT,DayT,HoursT,MinutesT,SecondsT),
+  term_to_atom(MonthT,MonthA),
+  atom_length(MonthA,L1),
+  (L1<2 -> str_cat('0',MonthA,Month);Month=MonthA),
+  term_to_atom(DayT,DayA),
+  atom_length(DayA,L2),
+  (L2<2 -> str_cat('0',DayA,Day);Day=DayA),
+  term_to_atom(HoursT,HoursA),
+  atom_length(HoursA,L3),
+  (L3<2 -> str_cat('0',HoursA,Hours);Hours=HoursA),
+  term_to_atom(MinutesT,MinutesA),
+  atom_length(MinutesA,L4),
+  (L4<2 -> str_cat('0',MinutesA,Minutes);Minutes=MinutesA),
+  term_to_atom(SecondsT,SecondsA),
+  atom_length(SecondsA,L5),
+  (L5<2 -> str_cat('0',SecondsA,Seconds);Seconds=SecondsA),
+  term_to_atom(MillisT,MillisA),
+  atom_length(MillisA,L6),
+  (L6==2 -> str_cat('0',MillisA,Millis);(L6==1 -> str_cat('00',MillisA,Millis);Millis=MillisA)),
+  string:concat_atom(['',Year,'-',Month,'-',Day,' ',Hours,':',Minutes,':',Seconds,':',Millis],Str).
+  
+test(Stream,Call) :-
+workingFile('testout.txt',Path),
+open(file(Path),write,Stream),
+(do_all time(Call)),
+close(Stream),!.
+
+%% % string:str_repl works on unicode
+%% str_replace(String, ToReplace, ReplaceWith, Result) :- str_replace(String, ToReplace, ReplaceWith, 0, Result).
+%% str_replace(String, ToReplace, ReplaceWith, StartOffset, Result) :-
+%%   (str_match(ToReplace, String, forward,_,_) ->
+%%     (B >= StartOffset ->
+%%       string_substitute(String, [s(B,E)], [ReplaceWith], R),
+%%       basics:length(ReplaceWith, L),
+%%       str_replace(R, ToReplace, ReplaceWith, B+L, Result)
+%%     ;
+%%       Result = String
+%%     )
+%%   ;
+%%     Result = String
+%%   ).
+
+/* 
+DREW Inserted below because string:str_repl is not present in xsb version 3.8 ( October 28, 2017)
+
+str_repl(+Atom,+SrcAtomList,+TargetAtomList,?NewAtom) replaces in
+Atom occurrences of substrings in SrcAtomList with corresponding atoms
+in TargetAtomList generating NewAtom.  (SrcAtomList and TargetAtomList
+may be single atoms.)  e.g.,
+str_repl(abcdefbcdef,[ab,bc,de],['AB','BC','DE'],'ABcDEfBCDEf').
+str_repl(abcdefbcdef,bc,'BBCC',aBBCCdefBBCCdef). */
+
+str_repl(S0, SourceList, TargetList, S) :-
+  (str_repl2(S0, SourceList, TargetList, S) ; \+str_repl2(S0, SourceList, TargetList, S), S = S0).
+
+str_repl2(S0,SourceList,TargetList,S) :-
+    atom_codes(S0,SC0),
+    (atom(SourceList)
+     -> atom_codes(SourceList,SourceCodes),
+  atom_codes(TargetList,TargetCodes),
+  SourceListC = [SourceCodes],
+  TargetListC = [TargetCodes]
+     ;  atom_codes_list(SourceList,SourceListC),
+  atom_codes_list(TargetList,TargetListC)
+    ),
+    repl_all(SC0,SourceListC,TargetListC,SC),
+    atom_codes(S,SC).
+
+atom_codes_list([],[]).
+atom_codes_list([A|As],[C|Cs]) :-
+    atom_codes(A,C),
+    atom_codes_list(As,Cs).
+
+repl_all([],_,_,[]) :- !.
+repl_all(SC0,SourceList,TargetList,SC) :-
+    (ith(I,SourceList,SourceStr),
+     basics:append(SourceStr,Rest,SC0)
+     -> ith(I,TargetList,TargetStr),
+  basics:append(TargetStr,SC1,SC)
+     ;  SC0 = [C|Rest],
+  SC = [C|SC1]
+    ),
+    repl_all(Rest,SourceList,TargetList,SC1).
+
+ 
+%this can be used to turn a simple list of commands into a commalist, or conjunctive query that can be directly called in XSB.
+list_to_commalist([],true) :- !.
+list_to_commalist([A],A) :- !.
+list_to_commalist([A|B],(A,Bc)) :- list_to_commalist(B,Bc).
+
+% this solves the problem: basics:comma_to_list(','(p(a)),[','(p(a))])
+% in contrast, ut:comma_to_list(','(p(a)),[p(a)])
+% the latter accords with what we generally want to do
+comma_to_list2(CLs,Ls) :-
+  (CLs =.. [',',El] ->
+    Ls = [El]
+  ;
+    basics:comma_to_list(CLs,Ls) ) .
+
+%use basics:flatten instead
+flatten(A,B) :- basics:flatten(A,B).
+/*
+flatten([A|B],C) :-
+  log([t,yoyo,A,B]),
+  flatten(A,C1),
+  flatten(B,C2),
+  log([t,apap,C1,C2]),
+  basics:append(C1,C2,C), !, log([t,done1,A,B]) .
+flatten([],[]) :-  ! , log([t,done2]) .
+flatten(A,C) :-
+  log([t,yoyo2,A]),
+  \+ is_list(A),
+  [A] = C , !, log([t,done3,A]) .
+*/
+
+append([List|Lists],ListOut) :-
+	append(Lists,List1),
+	basics:append(List,List1,ListOut) .
+append([],[]) .
+	
+%%allows one to specify the Depth, unlike the builtin
+depth(Term,Depth) :-
+  term_depth(Term,Depth1),
+  Depth = Depth1 .
+  
+%% always tries to complete Goal, but the call will succeed even if goal fails. Returns boolean of whether Goal succeeded. Syntactic sugar.
+optional(Goal, Succeeded) :-
+  catch(((call(Goal), Succeeded=true) ; (\+call(Goal), Succeeded=false)),_,true) .
+optional(Goal) :-
+  optional(Goal,_).
+
+statisticsLog(Tag) :-
+  statisticsLog(Tag,total_memory,_),
+  statisticsLog(Tag,tablespace,_),
+  statisticsLog(Tag,trie\_assert,_),
+  statisticsLog(Tag,heap,_),
+  statisticsLog(Tag,local,_),
+  statisticsLog(Tag,trail,_),
+  statisticsLog(Tag,choice_point,_),
+  statisticsLog(Tag,atoms,_) .    
+  
+%% calls XSB's statistics/2 method and logs it
+statisticsLog(Tag,Key,Result) :-
+  statistics(Key,Result),
+  log([Tag,Key,Result]) .
+
+  
+%% conget/coninc methods have these special features:
+%% they allow the use of ground terms as keys (e.g. a(b) ) 
+%% they automatically set the key to 0 if it has not been accessed before, eliminating the need for an initial conset()
+
+conget2(Key,Val) :-
+  termToAtom(Key,KeyAtom),
+  concreate(KeyAtom),
+  gensym:conget(KeyAtom,Val) .
+
+%% Given a valid (atom) Key, see if Key has been set before.  If it hasn't, call conset(Key,0) .  
+concreate(Key) :-
+  termToAtom(isSet(Key),IsSetKey),
+  conget(IsSetKey,Val),
+  (Val == -1 -> true ;
+   gensym:conset(IsSetKey,-1), 
+   gensym:conset(Key,0) ) .
+
+conset2(Key,Val) :-
+  termToAtom(Key,KeyAtom),
+  gensym:conset(KeyAtom,Val) .
+
+coninc2(Key) :-
+  ut:coninc2(Key,1,_) .
+
+coninc2(Key,Val) :-
+  termToAtom(Key,KeyAtom),
+  coninc2(KeyAtom,1,Val) .
+  
+%% lets you add some arbitrary value to a Keyiable
+%% sets the Keyiable to 0 first if it has not yet been set
+coninc2(Key,ToAdd,NewVal) :-
+  termToAtom(Key,KeyAtom),
+  concreate(KeyAtom),
+  gensym:conget(KeyAtom,Val),
+  NewVal is Val + ToAdd,
+  gensym:conset(KeyAtom,NewVal) .
+
+%% logarithm, base 2
+%supports negative numbers
+log2(X,Out) :- 
+	(X > 0 ->
+  	Out is log10(X) / log10(2) 
+  ;
+  	XNeg is X * -1,
+  	Out is 1  / (log10(XNeg) / log10(2)) ). 
+
+%% Commented out the conXf preds because they weren't exported or used.
+%% conget for floats
+%concreatef(Key) :-
+%  termToAtom(isSet(Key),IsSetKey),
+%  conget(IsSetKey,Val),
+%  (Val == -1 -> true ;
+%   conset(IsSetKey,-1), 
+%   ut:consetf(Key,0.0) ) .
+
+%congetf(Name, Val) :-
+%  nonvar(Name), var(Val),
+%  ut:concreatef(Name),
+%  concat_atom([conXf_W_,Name],Ws),
+%  concat_atom([conXf_Z_,Name],Zs),
+%  concat_atom([conXf_D_,Name],Ds),
+%  gensym:conget(Ws, W),
+%  gensym:conget(Zs, Z),
+%  gensym:conget(Ds, D),
+%  number_codes(W,Wc),
+%  %% writeln(Wc),
+%  basics:append(Wc,[46],Wc2),
+%  ut:append_zeros(Wc2,Z,WZc),
+%  %% writeln(WZc),
+%  D2 is max(D,-1*D), %% should probably fix this at some point
+%  number_codes(D2,Dc),
+%  %% writeln(Dc),
+ % basics:append(WZc,Dc,Valc),
+%  %% writeln(Valc),
+%  number_codes(Val,Valc), !.
+
+%% conset for floats
+%consetf(Name, Val) :-
+%  nonvar(Name), float(Val),
+%  number_codes(Val, Valc),
+%  extractW(Valc, Wc, Valc2),
+%  number_codes(W,Wc),
+%  extractZ(Valc2, Zc, Dc),
+%  number_codes(Z,Zc),
+%  (Dc==[] ->
+%    D=0
+%    ;
+%    number_codes(D,Dc)
+%  ),
+%  concat_atom([conXf_W_,Name],Ws),
+%  concat_atom([conXf_Z_,Name],Zs),
+%  concat_atom([conXf_D_,Name],Ds),
+%  conset(Ws, W),
+%  conset(Zs, Z),
+ % conset(Ds, D), !.
+
+%append_zeros(List,0,R) :-
+%  List=R.
+
+%append_zeros(List,Num,R) :-
+%  Num\=0,
+%  NumM1 is Num-1,
+%  ut:append_zeros(List,NumM1,Rt),
+%  basics:append(Rt,[48],R).
+
+%conset but turns everything into an atom
+consetA(Name,Val) :-
+  string:term_to_atom(Val,ValA),
+  log([match,consetA,Name,Val,ValA]),
+  gensym:conset(Name,ValA),
+  log([match,consetA,complete,Name,Val,ValA]) .
+
+%conset but assumes consetA was used to store
+congetA(Name,Var) :-
+  gensym:conget(Name,VarA),
+  log([match,congetA,Name,Var,VarA]),
+  string:atom_to_term(VarA,Var) .
+  
+%one-line consetA+congetA
+consetA(Name,Var,Val) :-
+  consetA(Name,Val),
+  congetA(Name,Var) .
+      
+/*
+  (float(Val) ->
+    consetf(Name,Val),
+    congetf(Name,Var) ;
+    (atom(Val) ->
+      gensym:conset(Name,Val),
+      gensym:conget(Name,Var) ;
+      ut:conset2(Name,Val),     
+      ).
+*/
+
+conset2(Key,Val) :-
+  termToAtom(Key,KeyAtom),
+  gensym:conset(KeyAtom,Val) .
+
+%extractW(Codes, W, Remaining) :-
+%  extractW(Codes, [], W, Remaining).
+
+%extractW([46|RemainingCodes],Wt,W,[46|RemainingCodes]) :-
+%  Wt=W.
+
+%extractW([Next|Codes],Wt,W,RemainingCodes) :-
+%  Next\=46,
+%  basics:append(Wt,[Next],W2),
+%  ut:extractW(Codes,W2,W,RemainingCodes).
+
+%extractZ([46|T],Z,R) :-
+%  gensym:conset(consetf_zeros,0),
+%  extractZ(T,Z,R).
+%extractZ([48|T],Z,R) :-
+%  gensym:coninc(consetf_zeros),
+%  extractZ(T,Z,R).
+%extractZ([Next|T],Z,R) :-
+%  R=[Next|T],
+%  conget(consetf_zeros,Zn),
+%  number_codes(Zn,Z).
+%extractZ([],Z,R) :-
+%  R=[],
+%  conget(consetf_zeros,Zn),
+%  number_codes(Zn,Z).
+%
+%% three-valued conset allows one to set the variable and have it immediately available
+
+%% sugar for string:concat  
+cat(Atoms,Out) :-
+	%check for unbound
+	do_all((
+		ut:in(Atom,Atoms),
+		var(Atom),
+		writeln(['ERROR - unbound arg in cat',Atoms]) )),
+  %log([true,cat,Atoms]),
+  %string:concat_atom(Atoms,Out) .  
+  concat_atom2(Atoms,Out) .  
+
+%% cat but with a separator
+cat(Atoms,Sep,Out) :-
+	do_all((
+		ut:in(Atom,Atoms),
+		var(Atom),
+		writeln(['ERROR - unbound arg in cat',Atoms]) )),
+  %log([true,cat,Atoms]),
+  %string:concat_atom(Atoms,Sep,Out) . 
+  concat_atom2(Atoms,Sep,Out) . 
+
+% corrected version of concat_atom/2 that properly outputs '[a,[]]' as 'a[]', instead of 'a', as the standard version does 
+concat_atom2(List,Atom) :-
+  %writeln([a1,List]),
+  (atom(Atom) ->	
+    atom_codes(Atom,AtomCodes),
+    atomlist_to_codelist(List,ListCodes),
+    bind_atoms(ListCodes,AtomCodes)
+    ;	
+    c_atom(List,[],AtomCodes),
+    atom_codes(Atom,AtomCodes)
+  ) .
+  %writeln([a2,A]) .
+
+atomlist_to_codelist([],[]).
+atomlist_to_codelist([A|As],[C|Cs]) :-
+    (atom(A)
+     ->	atom_codes(A,C)
+     ; number(A)
+     ->	number_codes(A,C)
+     ;	A = C
+    ),
+    atomlist_to_codelist(As,Cs).
+
+bind_atoms([],[]).
+bind_atoms([AC|ACs],BCs) :-
+    (ACs == []
+     ->	(var(AC)
+	 -> atom_codes(AC,BCs)
+	 ;  AC = BCs
+	)
+     ; var(AC)
+     ->	basics:append(AC1,BCr,BCs),
+	bind_atoms(ACs,BCr),
+	atom_codes(AC,AC1)
+     ;	basics:append(AC,BCr,BCs),
+	bind_atoms(ACs,BCr)
+    ).
+
+c_atom(A,L0,L) :-
+  %writeln([a,'***',L0,'***',A]),
+  %writeln(['A',A]),
+  (A == [] ->	
+    %CFA used this instead
+    basics:append([91,93],L0,L)
+    %L = L0
+  ; 
+    A @= [_|_] ->	
+      A = [A1|R],
+      (R == [] ->	
+        c_atom(A1,L0,L)
+      ;	c_atom(R,L0,L1),
+        c_atom(A1,L1,L))
+    ; 
+      A @= (_,_) ->	
+        A = (A1,R),
+        c_atom(R,L0,L1),
+        c_atom(A1,L1,L)
+      ;	
+        (atom(A) ->	
+          atom_codes(A,AC)
+        ;	
+          number(A) ->	
+            number_codes(A,AC)
+          ;	
+            standard:warning(('concat_atom failed due to element: ',A)),
+            fail ),
+        (L0 == [] ->
+          L = AC
+        ;	basics:append(AC,L0,L))
+  ).
+
+% corrected version of concat_atom3 that properly outputs '[]'
+concat_atom2(L,S,A) :-
+  atom(S),
+  atom_codes(S,St),
+  c_atom(L,St,[],AC),
+  atom_codes(A,AC).
+
+c_atom(A,S,L0,L) :-
+  (A == []
+    ->	
+      %CFA used this instead
+      basics:append([91,93],L0,L)
+      %L = L0
+    ; A @= [_|_]
+    ->	A = [A1|R],
+    (R == []
+      ->	c_atom(A1,S,L0,L)
+      ;	c_atom(R,S,L0,L1),
+      c_atom(A1,S,L1,L)
+    )
+    ; A @= (_,_)
+    ->	A = (A1,R),
+    c_atom(R,S,L0,L1),
+    c_atom(A1,S,L1,L)
+    ;	(atom(A)
+      ->	atom_codes(A,AC)
+      ;	number(A)
+      ->	number_codes(A,AC)
+    ),
+    (L0 == []
+      ->	L = AC
+      ;	basics:append(S,L0,L1),
+      basics:append(AC,L1,L)
+    )
+  ).
+
+
+%converts each term to an atom and then concatenates the atoms
+cat2(Terms,Sep,Out,Options) :-
+	findall(Atom,(
+		ut:in(Term,Terms),
+		string:term_to_atom(Term,Atom,Options) ),
+		Atoms),
+	cat(Atoms,Sep,Out) .
+  
+%converts a functored Term to a flat Atom
+termToAtom(Term,Atom) :-
+  basics:flatten(Term,List),
+  ut:cat(List,Atom) .
+
+termChars(Term,Chars) :-
+  termToAtom(Term,Atom),
+  atom_chars(Atom,Chars) .
+  
+%% Like sub_atom, but returns all three strings for convenience
+%% You may bind L,C,R, and CAtom
+sub_atom2(Atom,L,C,R,LAtom,CAtom,RAtom) :-
+  log([f,sub_atom,Atom,L,C,R,LAtom,CAtom,RAtom]),
+  sub_atom(Atom,L,C,R,CAtom),
+  ut:substring2(Atom,0,L,LAtom),
+  LC is L+C,
+  ut:substring2(Atom,LC,-1,RAtom) .
+
+truncate(Atom,Len,Truncated) :-
+  atom_length(Atom,Len0),
+  (Len0 < Len -> 
+    Truncated = Atom
+  ;
+    sub_atom2(Atom,Len,C,R,Truncated0,CAtom,RAtom),!,
+    ut:cat([Truncated0,'...'],Truncated)) .
+  
+%% Splits an Atom into a List of atoms that were separated by SplitAtom in the original Atom.
+%% Returns [Atom] if SplitAtom is not a part of Atom.  
+split(Atom,SplitAtom,List) :- 
+  (sub_atom2(Atom,_L,_C,_R,LA,SplitAtom,RA) ->
+    ut:split(RA,SplitAtom,List2),
+    List = [LA|List2] ;
+    List = [Atom] ) .      
+
+%str - split_atom
+%%%%%%%%%%%%%%%%%%%%%%%%
+%% working file system
+
+%% These predicates assume the predicates ut:workingDir/1 and ut:homeFileDir/1 have been set
+
+%% get the full working directory path of some desired file name 
+workingFilePath(Name,Path) :- 
+(usermod:workingDir(Dir) -> true ; Dir = '..'),
+  string:concat_atom([Dir,'/',Name],Path).
+
+%% get the full home directory path of some desired file name
+homeFilePath(Name,Path) :- 
+(usermod:homeDir(Dir) -> true ; Dir = '..'),
+  string:concat_atom([Dir,'/',Name],Path).
+
+%% generate a new working file with a random name
+%% intended for scratch files, such as writing a string temporarily to a file
+%% should eventually use memory-mapped files when they exist
+%% should also use a more robust random file name generator 
+workingFilePathRandom(Path) :-
+  current_prolog_flag(max_integer,MaxInt),
+  random:random(0,MaxInt,Num),
+  atomNum(NumAtom,Num),
+  cat(['wf_',NumAtom],Name),
+  workingFilePath(Name,Path) .
+  
+%% copies all the contents of FromStm to ToStm
+copyStream(FromStm, ToStm) :-
+	repeat,
+	(file_read_line(FromStm, Line) 
+	-> file_write(ToStm, Line),fail
+	; true
+	), !.
+copyStream(_,_).
+
+%% Return a list of all directories/files underneath the input DirPath.
+%% Options is a list that should contain 'dirs' and/or 'files'
+%% Full paths are returned; one can use path_sysop(basename,Path,Base) to get the base  
+allPaths(DirPath,Options,Paths) :-
+  %get expanded path
+  path_sysop(expand,DirPath,DirPath1),
+  %get XSB-style path
+  subst(DirPath1,'\\','/',DirPath3),
+  allPaths1(DirPath3,0,Options,Paths) .
+allPaths1(Path,Level,Options,Paths) :-
+  %log([t,allPaths1,Path,Level]),
+  path_sysop(basename,Path,Base),
+  (path_sysop(isdir,Path) ->
+    ( (Level > 0,in(dirs,Options)) ->
+        Paths1 = [Path] ; Paths1 = []) ;
+    ( (Level > 0,in(files,Options)) ->
+        Paths1 = [Path] ; Paths1 = []) ),
+  %log([t,allPaths2,Paths1]),
+  (path_sysop(isdir,Path) ->
+    cat(['ls ',Path],Command),
+    shell_to_list(Command,PathsLs,_,_),
+    %log([t,PathsLs]),    
+    flatten(PathsLs,Paths2),
+    %log([t,allPaths3,Paths2]),
+    Level2 is Level+1,
+    findall(Paths,(
+      in(Path2,Paths2),
+      %unix ls includes the original directory
+      Path2 \== Base,
+      cat([Path,'/',Path2],Path3),
+      allPaths1(Path3,Level2,Options,Paths)),PathsLs2),
+    %log([t,PathsLs2]),
+    flatten([Paths1,PathsLs2],Paths) ;
+    Paths1 = Paths ).
+    
+%% for atom In, substitute all occurrences of atom X with atom Y 
+subst(In,X,Y,Out) :- 
+  subst1(In,X,Y,List),
+  cat(List,Out) .
+
+subst1(In,X,Y,List) :-
+    (sub_atom2(In,_L,_C,_R,LA,X,RA) ->
+    subst1(RA,X,Y,List2),
+    List = [LA,Y | List2] ;
+    List = [In] ) .
+    
+%% for each Elt of List do Call
+foreach(Elt,List,Call) :-
+  do_all((
+    ut:in(Elt,List),
+    Call )) .
+
+%% check if list1 is a sublist of list2
+sublist(Sublist,List) :-
+  sublist1(Sublist,List,_).
+sublist1(Sublist,List,_Rest) :-
+  Sublist = [A|_Rest],
+  basics:member(A,List),
+  sublist1(_Rest,List,_).
+sublist1([],_,_).
+
+%% rewrite of conset and conget functions to handle floats. Also a initialization function
+fconinit(Const):- 
+  new_trie(Trie),
+  assertN('_$fcon'(Const,Trie)),
+  trie_intern(p(0),Trie).
+
+fconset(Const,Float):- 
+  '_$fcon'(Const,Trie),
+  trie_retractall(p(_X),Trie),
+  trie_intern(p(Float),Trie).
+
+fconget(Const,Float):- 
+  '_$fcon'(Const,Trie),
+  trie_interned(p(Float),Trie).
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%    
+% drop in replacement for file_read_line_char
+% updated readline function to recursively read and correctly handle utf-8 multibyte characters, stops at end of line, fails at end of file
+
+file_read_line_char_utf8(StreamIn, CharList):-  file_read_line_char_utf8(StreamIn, [], CharList).
+
+file_read_line_char_utf8(StreamIn, CharListIn, CharListOut):- 
+  get_code(StreamIn, Char),  % read the next char
+  % if the stream is not at the end of line or end of file, read a char, append to CharListIn, and recurse 
+  
+  ((Char \= 10) ->  % Char is not the LF ascii character
+    (
+      % not at the end of a line, check for end of file
+      ((Char \= -1) ->  % Char is not the EOF return value
+        (%  append and recurse
+          basics:append(CharListIn, [Char], CharListOutTemp), 
+          file_read_line_char_utf8(StreamIn, CharListOutTemp, CharListOut)
+        ); 
+        writeln('Found the EOF'),fail   % just like file_read_line_list(Stream, Charlist) behaves
+      ) 
+    );
+    ( % at the end of a line so return the line post appending
+      basics:append(CharListIn, [Char], CharListOut)
+    )
+  ).
+  
+getOS(OS) :-
+  shell_to_list(uname,D,_),
+  (D \== [] -> OS = unix ; OS = windows) .
+
+/* use built in sys commands below)
+splitPath(Path,Dir,Name) :-
+  (ut:sub_atom2(Path,L,C,R,Dir,'/',Name) ;
+   ut:sub_atom2(Path,L,C,R,Dir,'\\',Name)), 
+  \+ (ut:sub_atom2(Name,_,_,_,_,'/',_) ;
+   ut:sub_atom2(Name,_,_,_,_,'\\',_)) .
+*/
+
+splitPath(Path,Dir,Name) :-
+  splitPath(Path,Dir,Base,Ext),
+  cat([Base,'.',Ext],Name).
+   
+splitPath(Path,Dir,Base,Ext) :-
+  log([t,Path]),
+  path_sysop(dirname, Path, Dir),
+  path_sysop(basename, Path, Base),
+  path_sysop(extension, Path, Ext) .
+
+%this routine recursively creates any dirs in Path
+%it drops whatever is after the final '/' 
+%eg /temp/temp2/a -> create /temp/temp2
+%eg /temp/temp2/ -> create /temp/temp2
+%eg /temp/temp2 -> create /temp
+createDirIfNone(Path):-
+  % create the output path if it does not exist
+  path_sysop(expand, Path, Path2),
+  path_sysop(dirname, Path2, Dir),
+  %Path2 \= Dir,
+  log([t,pathdir,Path2,Dir]),
+  createDirIfNone2(Dir) .
+  
+createDirIfNone2(Path):-
+  log([t,createDirIfNone2a,Path]),
+  \+ path_sysop(isdir, Path),
+ 	log([t,createDirIfNone2b,Path]),
+	%this code tries to create any missing parent dirs; it needs to be rewritten
+  (sub_atom2(Path,L,C,R,'',Path2,'/') -> true ;
+   sub_atom2(Path,L,C,R,'',Path2,'\\')), 
+  atom_length(Path2,Len),
+  log([t,createDirIfNone2c,Path2,Len]),
+  (Len > 3 ->
+   path_sysop(dirname, Path2, Dir),
+   log([t,createDirIfNone2c,Dir]),
+   createDirIfNone2(Dir),
+   (path_sysop(isdir, Path2) -> 
+    true; 
+    log([t, 'adding path =', Path2]),
+    path_sysop(mkdir, Path2)
+   ) ; 
+   true ) , ! .
+
+createDirIfNone2(_Path) .
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% put and get using tries
+% new - use mutable vars
+% new V can be an arithmetic term
+
+put(K,V) :-
+	log([f,put,K,V]),
+  (compound(V), \+ is_list(V) ->  V1 is V; V1 = V),
+  % if K is a var, make it mutable
+  (var(K) ->  
+    create_mutable(V1,K)
+  ; % if K is an existing mutable var, alter its value
+  (is_mutable(K) ->
+    update_mutable(V1,K)
+  ; % if K is a global symbol, use tries to hold the value instead
+    trie(T1),
+    trie2(T2),
+    (atom(K) -> T = T2 ; T = T1),
+    (intern:trie_delete(T,pair(K,_)) -> true ; true),
+    (nonvar(V1) -> intern:trie_insert(T,pair(K,V1)) ; true))),
+	log([f,putEnd,K,V1]) .
+	 
+del(K,V) :-
+  log([f,del,K,V]),
+	% if K is an existing mutable var, it will be deallocated automatically
+  (is_mutable(K) -> 
+    true
+  ;
+    trie(T1),
+    trie2(T2),
+    (atom(K) -> T = T2 ; T = T1),
+    (intern:trie_bulk_delete(T,pair(K,_)) -> true ; true)),
+	log([f,del_End,K,V]) .
+	
+%note - for some reason, calls of ut:get(p(a),V)) on the command line do not always work.  but calls made in programs do.
+get(K,V) :-
+	log([f,get,K,V]),
+  % if k is a var, fail (this also causes get/3 to work correctly)
+  (var(K), \+ is_mutable(K) ->
+    fail)
+  ; % if K is an existing mutable var, get its value
+  (mutablevar:is_mutable(K) ->
+    mutablevar:get_mutable(V,K)
+  ;
+    % if K is a global symbol, use tries to get the value instead
+    trie(T1),
+    trie2(T2),
+    (atom(K) -> T = T2 ; T = T1),
+    intern:trie_unify(T,pair(K,V))),
+  log([f,getEnd,K,V]) .
+	
+get(K,V,Default) :-
+	(get(K,V) -> 
+		true
+	;
+		put(K,Default),
+		V = Default) .
+
+incr(K,IncrAmt,VNew) :-
+  (compound(IncrAmt) ->  IncrAmt1 is IncrAmt; IncrAmt1 = IncrAmt),
+  (var(K), \+ is_mutable(K) -> 
+    fail
+  ;
+  (mutablevar:is_mutable(K) ->
+    mutablevar:get_mutable(V,K),
+    VNew is V + IncrAmt1,
+    mutablevar:update_mutable(VNew,K)
+  ;
+    log([f,incr1,K,IncrAmt1]),
+    trie(T1),
+    trie2(T2),
+    (atom(K) -> T = T2 ; T = T1),
+    (intern:trie_unify(T,pair(K,V1)) ->
+      VNew is V1 + IncrAmt1,
+      intern:trie_bulk_delete(T,pair(K,_))
+    ;
+      VNew = IncrAmt1),
+    intern:trie_insert(T,pair(K,VNew)))),
+	log([f,incrEnd,K,IncrAmt1,new,VNew]) .
+
+incr(K,IncrAmt) :-
+	incr(K,IncrAmt,VNew) .
+
+push(K,V) :-
+  (get(K,Ls0) ->
+    true 
+  ;
+    Ls0 = []),
+  Ls = [V|Ls0],
+  put(K,Ls) .
+
+pop(K,V) :-
+  get(K,Ls0),
+  Ls0 = [V|Ls],
+  put(K,Ls) .
+
+%%%-----
+%test functions for get/put/incr
+
+%a call to tGet(X,T) from the console will successfully return any stored times
+tGet(Prefix,Time) :- 
+	ut:get(timer_last_time(Prefix),Time).
+
+/*
+tGet2(Prefix,Time) :- 
+	ut:get(time(Prefix),Time).
+
+tGet2(Prefix,NumCalls,Time) :- 
+	ut:get(numcalls(Prefix),NumCalls),
+	ut:get(time(Prefix),Time) .
+*/
+
+tGet2(Prefix,NumCalls,Time) :- 
+  ut:numcalls(Prefix,NumCalls),
+  ut:time(Prefix,Time) .
+
+%similarly, a call to tDel(X,T) from the console will successfully delete any stored times
+tDel(Prefix,Time) :- 
+	ut:del(timer_last_time(Prefix),Time).
+
+%however, a call to tGet3(timer_last_time(Prefix),Time) always fails
+tGet3(Term,Time) :- 
+	ut:get(Term,Time).
+
+timer(Prefix,TimeDiff) :-
+	timer(Prefix,TimeDiff,false,false) .
+
+%temporarily set the # of ms per second to be inaccurate to cope with an XSB bug.
+msCorrection(1000) . 
+
+timer(Prefix,TimeDiff,IsCall,DoIncr) :- 
+	msCorrection(MSC),
+	machine:epoch_milliseconds(S2,MS2),
+	gensym:conget(accumDelay,AccumDelay),
+	%Time2 is S2 * 1000 + (MS2 // MSC) - AccumDelay,
+  % correction no longer needed?
+  Time2 is S2 * 1000 + MS2 - AccumDelay,
+	X = timer_last_time(Prefix),
+	%X ^=.. XX, writeln([xx,XX]),
+	%Prefix ^=.. P2, writeln([p2,P2]),
+	(timer_last_time(Prefix,Time1) ->
+		TimeDiff is Time2 - Time1,
+		log([f,timer,Prefix,TimeDiff])
+	; TimeDiff = 0),
+	retractall(ut:timer_last_time(Prefix,_)),
+	ut:assertN(ut:timer_last_time(Prefix,Time2)),
+	(DoIncr -> 
+		%log([t,timer,AccumDelay,Prefix,Time1,Time2,TimeDiff]),
+		(ut:time(Prefix,Old),! ; Old = 0),
+		New is Old + TimeDiff,
+		retractall(ut:time(Prefix,_)),
+		ut:assertN(ut:time(Prefix,New))
+		%incr(time(Prefix),TimeDiff)
+	; true),
+	(IsCall -> 
+		(ut:numcalls(Prefix,OldCalls),! ; OldCalls = 0),
+		NewCalls is OldCalls + 1,
+		retractall(ut:numcalls(Prefix,_)),
+		ut:assertN(ut:numcalls(Prefix,NewCalls))
+		%incr(numcalls(Prefix),1)
+	;	true),
+	machine:epoch_milliseconds(S3,MS3),
+	% correction no longer needed?
+  %Time3 is S3 * 1000 + (MS3 // MSC) - AccumDelay,
+  Time3 is S3 * 1000 + MS3 - AccumDelay,
+	AccumDelayNew is AccumDelay + Time3 - Time2,
+	gensym:conset(accumDelay,AccumDelayNew) .
+
+%call this between runs to re-initialize the timers
+initTimers() :-
+	gensym:conset(accumDelay,0),
+	%ut:del(timer_last_time(_),_),
+	%ut:del(time(_),_),
+	%ut:del(numcalls(_),_),
+  retractall(ut:timer_last_time(_,_)),
+  retractall(ut:time(_,_)),
+  retractall(ut:numcalls(_,_)), ! .
+
+
+%uncomment these two clauses to turn profiling OFF
+timerBegin(Prefix,TimeDiff) :-
+	true, ! .
+timerEnd(Prefix,TimeDiff) :-
+	true, ! .
+
+% for use at the beginning of the program portion being profiled
+% should be paired with a timerEnd() call
+timerBegin(Prefix,TimeDiff) :-
+	% the first time, update the timer, increment the #calls, and succeed
+	(	timer(Prefix,TimeDiff,true,false)
+	;
+	% upon backtracking, update the timer, capture the elapsed time and fail
+		timer(Prefix,TimeDiff,false,true),
+		fail ) .
+		
+%for use at the end of the program portion being profiled
+timerEnd(Prefix,TimeDiff) :-
+	% the first time, update the timer, capture the elapsed time and suceed
+	(	timer(Prefix,TimeDiff,false,true)
+	;
+	% upon backtracking, just update the timer and fail
+		timer(Prefix,TimeDiff,false,false),
+		fail ) .
+
+% write out a fact
+% generally, we will want to use the terminator ' .\n'
+writeSmt(Stream,Term,Terminator) :-
+  writeq(Stream,Term),
+  write(Stream,Terminator) .
+writeSmt(Term,Terminator) :-
+  writeq(Term),
+  write(Terminator) .
+  
+% write out a rule
+writeSmt(Stream,Head,Body,Terminator) :-
+  writeq(Stream,Head),
+  writeln(Stream,' :- '),
+  writeq(Stream,Body),
+  write(Stream,Terminator) .
+  
+%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%unify, while tolerating hilog vs non-hilog expressions
+un(X,Y) :-
+  (X ^=.. [':',MX,X1] ->
+   X1 ^=.. [PrX|ArgsX],
+   MPrX = MX:PrX ;
+   X ^=.. [MPrX|ArgsX]),
+  (Y ^=.. [':',MY,Y1] ->
+   Y1 ^=.. [PrY|ArgsY],
+   MPrY = MY:PrY ;
+   Y ^=.. [MPrY|ArgsY]),
+  MPrX = MPrY,
+  ArgsX = ArgsY, ! .
+/*
+un(X,Y) :-
+  X ^=.. X1,
+  Y ^=.. Y1,!,
+  X1 = Y1 .
+*/
+un(X,Y) :-
+  X = Y .
+  
+%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%poor person's tabling
+%make a call and immediately assert the results to a new predicate that adds 'A' to the original pred name
+%only works on 1-level calls, e.g. p(a,b,c) 
+callA(Call) :-
+  Call =.. [':',Mod,Call2],
+  Call2 =.. [Pred|Args],
+  ut:len(Args,_Arity),
+  %Call =.. L, L = [D,E,F], F =.. L2, F2 =.. L2 , L3 = [D,E,F2], Call2 =.. L3
+  ut:cat([Pred,'A'],PredA),
+  Call2A =.. [PredA|Args],
+  CallA =.. [':',Mod,Call2A],
+  Call,
+  ut:assertN(CallA),
+  log([t,callA,CallA]) .
+
+callA(Call) :-
+  \+ Call =.. [':',_Mod,_Call2],
+  Call =.. [Pred|Args],
+  ut:len(Args,_Arity),
+  ut:cat([Pred,'A'],PredA),
+  CallA =.. [PredA|Args],
+  Call,
+  ut:assertN(CallA) .
+  
+%%%%%%%%%%%%%%%%%%%
+
+%called on symbols that may have the form 'A.B' or 'A.B.C'
+%get A if possible (dropping B and C), otherwise return In
+firstElement(In,Elt) :-
+  (ut:sub_atom2(In,_,_,_,Left,'.',_Right) ->
+    firstElement(Left,Elt) ;
+    Elt = In) .
+
+%called on symbols - only returns true on symbols of the form 'A.B.C' or 'A.B'
+%get A.B if possible (dropping .C), otherwise get A (dropping .B)
+dropElement(In,Elt) :-
+  ut:split(In,'.',L),
+  (L = [A,B,_C] -> 
+    ut:cat([A,'.',B],Elt) ;
+    (L = [Elt,_] -> true ; false)).
+
+%tests if In is of the form 'A.B.C'
+thirdElement(In,Elt) :-
+  ut:sub_atom2(In,_,_,_,Left,'.',_Right),
+  ut:sub_atom2(Left,_,_,_,_,'.',_),
+  Elt = In .
+  
+%same as basics:ith/3, but uses a 0-based numbering scheme 
+ith0(I,List,Elt) :-
+  nonvar(I),
+  I1 is I + 1,
+  basics:ith(I1,List,Elt).
+ith0(I,List,Elt) :-
+  var(I),
+  basics:ith(I1,List,Elt),
+  I is I1 - 1 .
+  
+%same as ith0, but returns items in list order 
+% TODO - unclear whether ith0 already returns items in order
+%uses a 0-based numbering scheme
+ith00(I,List,Elt) :- 
+  nonvar(I),
+  I1 is I + 1,
+  basics:ith(I1,List,Elt).
+ith00(I,List,Elt) :- 
+	var(I),
+	len(List,Len),
+	basics:between(1,Len,I0),
+	ith(I0,List,Elt),
+	I is I0 - 1 .
+	
+firstN(N,Ls,Out) :-
+	findall(Elt,(
+		basics:between(1,N,I0),
+		ith(I0,Ls,Elt)),
+		Out) .
+% takeN/3 is slightly faster than firstN/3.
+takeN([H|_],0,[]).
+takeN([H|_],1,[H]).
+takeN([X|T1],N,[X|T2]):-
+	N > 1,
+	N1 is N-1,
+	takeN(T1,N1,T2),!.
+
+get_n_from_list(List,N, Bulk) :-
+	takeN(List,N,Bulk)
+    ; (takeN(List,N,_Bulk0),
+	basics:append(_Bulk0,Rest,List),
+	get_n_from_list(Rest,N,Bulk)) 
+    ; (basics:length(List,Len),  % get remaining (tail) bulk ≤ N
+    N > Len,List \= [],
+    Bulk=List) .
+
+% member/2 to iterate over 2 lists of same length.
+double_member(A,B,[A|R1],[B|R2]). 
+double_member(A,B,[_|R1],[_|R2]):- 
+	double_member(A,B,R1,R2).
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+retractModule(M) :-
+  do_all(( current_predicate(M:X/1), retractall( M:X(_) ))),
+  do_all(( current_predicate(M:X/2), retractall( M:X(_,_) ))),
+  do_all(( current_predicate(M:X/3), retractall( M:X(_,_,_) ))),
+  do_all(( current_predicate(M:X/4), retractall( M:X(_,_,_,_) ))),
+  do_all(( current_predicate(M:X/5), retractall( M:X(_,_,_,_,_) ))),
+  do_all(( current_predicate(M:X/6), retractall( M:X(_,_,_,_,_,_) ))),
+  do_all(( current_predicate(M:X/7), retractall( M:X(_,_,_,_,_,_,_) ))),
+  do_all(( current_predicate(M:X/8), retractall( M:X(_,_,_,_,_,_,_,_) ))) .
+    
+%asserts Call only if Call is "New", i.e. not already in the KB
+%behavior unknown if Call is non-ground
+assertN(Call) :-
+  (ut:fact(Call) ->
+    true ;
+    asserta(Call)). 
+   
+%% checks if I is a fact in the KB (as opposed to being an inferred statement)
+fact(I) :- clause(I,true) .
+    
+%retracts all facts matching an unground call
+retractallFacts(Call) :-
+	log([f,'retractallFacts_BEGIN',Call]),
+	do_all((
+		ut:fact(Call),
+		retract(Call) )),
+	log([f,'retractallFacts_END',Call]), ! .
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%
+%pred designed to work with aggregs:filterReduce/4 .
+
+min(X,Y,Z) :- X @> Y -> Z = Y ; Z = X.
+max(X,Y,Z) :- X @> Y -> Z = X ; Z = Y.
+sum(X,Y,Y):- \+ number(X),!.
+sum(X,Y,X):- \+ number(Y),!.
+sum(X,Y,Z) :- Z is X + Y .
+
+%the "last" element of a list Term eg [a,b] is b
+%the "last" element of a compound Term eg p(a,b) is b
+%the last element of any other Term eg a is a
+last(Term,Last) :-
+	(is_list(Term) ->
+		basics:reverse(Term,Term2),
+		Term2 = [Last|_] 
+	;
+	(compound(Term) ->
+		Term =.. List,
+		last(List,Last)
+	;
+		Term = Last )).
+
+%for each term in a list, get its "last" element
+inLast(List,Elt) :- in(Term,List), last(Term,Elt) .
+
+/*
+listMin(Min,Terms) :-
+	MinTerm = a(a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a),
+	filterReduce(ut:inLast(Terms),ut:min,MinTerm,Min) .
+listMax(Max,Terms) :-
+	filterReduce(ut:inLast(Terms),ut:max,MaxTerm,Max) .
+listSum(Sum,Terms) :-
+	filterReduce(ut:inLast(Terms),ut:sum,0,Sum) .
+listAvg(Avg,Terms) :-
+	filterReduce(ut:inLast(Terms),ut:sum,0,Sum),
+	len(Terms,Len),
+	Avg is float(Sum) / float(Len) .
+%% TODO - express listProduct like the above
+*/
+
+% we used to use filterReduce here but it doesn't support computing the min of the last arg in the term
+listMin([Term1,Term2|Rest],Min) :-
+  last(Term1,Elt1),
+  last(Term2,Elt2),
+  (Elt1 @> Elt2 -> Term3 = Term2 ; Term3 = Term1),
+  listMin([Term3|Rest],Min),! .
+listMin([Term1],Term1) .
+
+listMax([Term1,Term2|Rest],Max) :-
+  last(Term1,Elt1),
+  last(Term2,Elt2),
+  (Elt1 @> Elt2 -> Term3 = Term1 ; Term3 = Term2),
+  listMax([Term3|Rest],Max),! .
+listMax([Term],Term) .
+
+listSum(Terms,Sum) :-
+  Terms \== [],
+  listSum(Terms,0,Sum) .
+listSum([Term|Rest],SumIn,Sum) :-
+  last(Term,Elt),
+  SumOut is SumIn + Elt,
+  listSum(Rest,SumOut,Sum),! .
+listSum([],SumIn,SumIn) .
+
+listAvg(Terms,Avg) :-
+  Terms \== [],
+  listSum(Terms,Sum),
+  ut:len(Terms,Len),
+  Avg is float(Sum) / float(Len) .
+
+
+% this pred is similar in semantics to SWI's aggregate_all
+% example ut:agg(max(A,N),ut:in([A,N],[[a,1],[b,3],[c,2]]),max(A,N)).
+% returns A = b, N = 3
+% the aggregation operates only over the ut:last element of Term (N in the example above)
+% this element should be a number
+% supported ops are min, max, sum, avg, and count
+% the count aggregation ignores the form of Term and simply counts the answers
+% CAUTION - agg(sum()) will simply fail if no Calls succeed
+% CAUTION - Term and AnswerTerm CANNOT be of the form, e.g. max([A,B...]), it must instead be of the form max(A,B...)
+% CFA - shift to the shorter version, below
+%agg(Term,Call,AnswerTerm) :-
+%  agg(Term,Call),
+%  AnswerTerm = Term .
+
+% revamp of agg() that simply binds Term to the aggregated result.
+% e.g. agg(max(X,Y)),in([X,Y],[[1,2],[3,4]]) binds max(X,Y) to max(3,4)
+% e.g. agg(sum(X,Y)),in([X,Y],[[1,2],[3,4]]) binds max(X,Y) to max(X,6)
+agg(Term,Call) :-
+	log([f,agg,Term,Call]),
+	Term =.. [Op|Term2],
+	findall(Term,Call,Terms),
+	log([f,agg,Term2s]),
+	(Op == min ->
+		listMin(Terms,Term)
+	;
+	(Op == max ->
+		listMax(Terms,Term)
+	;
+	(Op == avg ->
+		listAvg(Terms,Avg),
+    last(Term,Avg)
+	;
+	(Op == sum ->
+		listSum(Terms,Sum),
+    last(Term,Sum)
+	;
+	(Op == count ->
+		len(Terms,Count),
+    last(Term,Count)
+	;
+    writeln('ERROR - no matching agg case')))))),
+	log([f,aggEnd,Term,Call]) .
+
+% use this when you want to guarantee that a value will be returned even if no Call succeeds
+agg(Term,Call,DefaultAnswer) :-
+	agg(Term,Call), ! .
+agg(Term,Call,DefaultAnswer) :-
+  last(Term,DefaultAnswer) .
+
+newBindsReset(ID) :-
+	\+ is_list(ID),
+	Term =.. [ID,Vars1,_Vars2],
+	Term2 =.. [ID,Vars1],
+	log([f,ID,Term,Term2]),
+	del(newBinds(Term),V),
+	del(newBinds(Term2),V) .
+
+newBindsReset(IDs) :-
+	is_list(IDs),
+	do_all((
+		in(ID,IDs),
+		newBindsReset(ID) )) .
+
+% newBinds tracks the number of times each fully bound call is made and succeeds the first Limit times
+% it fails thereafter
+%Term should have the form ID(Vars..)
+% ID should not be used for any other occurrence in the code
+% it is used as a crude method of deconflicting different occurrences of newBinds() in the code
+% Vars should always be a ground set of vars
+%IMPORTANT - note that using a get(a) followed by an incr(b) causes the get(a) to backtrack, be re-evaluated, and then succeed infinitely
+%the cut in the code fixes this
+newBinds(Term,Limit) :-
+	Term =.. [ID,Vars1,_Vars2],
+	Term2 =.. [ID,Vars1],
+%	string:term_to_atom(newBinds(Term),AT),
+%	string:term_to_atom(newBinds(Term2),AT2),
+	%we do not transform to atoms because there would be no way to selectively delete terms from the trie 
+	AT = newBinds(Term),
+	AT2 = newBinds(Term2),
+	incr(AT,1),
+	get(AT,NT), !, %removing this cut will cause infinite backtracking
+	log([f,newBinds,Term,AT,NT]),
+	%if the binds are novel, test if we have already encountered Limit novel binds
+	%if we haven't, then succeed, otherwise, fail
+	(NT =:= 1 ->
+		incr(AT2,1),
+		get(AT2,NT2),!,
+		(NT2 =< Limit ->
+			log([f,newBinds,succeeded,Term,AT,AT2,NT,NT2,Limit])
+		;
+			log([f,newBinds,'failed: over Limit',Term,AT,AT2,NT,NT2,Limit]),
+			fail )
+	;
+		%unnovel Binds always fail
+		log([f,newBinds,'failed: not novel',Term,AT,AT2,NT,NT2,Limit]),
+		fail ).
+		
+%allows binding of Val, unlike machine:getenv
+getenv(Name,Val) :-
+	machine:getenv(Name,Val0),
+	(var(Val) ->
+		Val = Val0
+	;
+		Val == Val0) .
+
+% round a float to NumDecimalPlaces digits
+round(X,NumDecimalPlaces,Y) :- 
+	Multiple is 10^NumDecimalPlaces,
+	X2 is X * Multiple,
+	X3 is round(X2),
+	Y is X3 / Multiple .
+  
+% product of a list of numbers
+listProduct([N|Nums],Product) :-
+	listProduct(Nums,Product2),
+	Product is N * Product2 .
+listProduct([],1) .
+
+% geometric mean of a list of numbers
+geometricMean(Nums,Mean) :-
+	ut:len(Nums,Len),
+	listProduct(Nums,Product),
+	Mean is Product ** (1 / Len) .
+	
+nullHandler(Error,X) :- 
+  log([t,'null_handler triggered']),
+  (Error =.. [error,Error1,Context] -> true ;
+    Error =.. [apply,error,Error1,Context] ),
+  writeln(Error1),
+  error_handler:xsb_error_get_backtrace(Error,Backtrace),
+  %writeln(Backtrace),
+  error_handler:print_backtrace(Backtrace),
+  throw(die) .
+  % error_handler:get_backtrace_list(Backtrace,PredicateList),
+  % writeln(PredicateList),
+  % do_all((
+  %   ut:in(P,PredicateList),
+  %   writeln(P) )) .
+
+%a way of applying a function Call repeatedly
+% Call should include vars In and Out
+% In0 is the initial binding of In
+seriesof(In0,In,Out,Call) :- 
+	ut:put(doSeriesIn,In0),
+	do_all((
+		ut:get(doSeriesIn,In), 
+		Call, % binds Out
+		ut:put(doSeriesIn,Out) )),
+	ut:get(doSeriesIn,Out) .
