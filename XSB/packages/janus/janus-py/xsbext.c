@@ -271,6 +271,11 @@ PyObject* newPyObj;
 static PyObject *px_qdet(PyObject *self,PyObject *args,PyObject *kwargs) {
   size_t tuplesize = PyTuple_Size(args);
   size_t heap_offset;
+  /* XSB fix: keep the open iterator intact (test_apply_once_preserves_open_query). */
+  if (python_query_open) {
+    PyErr_SetString(PyExc_RuntimeError,"a Janus query is already open; close it before starting another");
+    return NULL;
+  }
   int flag_arg = NO_TRUTHVALS;
   if (kwargs) {
     PyObject  *dictval = PyDict_GetItem(kwargs,PyUnicode_FromString("truth_vals"));
@@ -459,6 +464,11 @@ static PyObject *px_string_first(PyObject *self,PyObject *args) {
 static PyObject *px_once(PyObject *self,PyObject *args) {
   // args is a python string + keywords
   size_t heap_offset;
+  /* XSB fix: reject overlap before setup replaces the iterator's call loop (origin 3a7e935cd) */
+  if (python_query_open) {
+    PyErr_SetString(PyExc_RuntimeError,"a Janus query is already open; close it before starting another");
+    return NULL;
+  }
   reset_ccall_error(CTXT);
   ensurePyXSBStackSpace(CTXTc args);
   prolog_term return_pr = p2p_new();

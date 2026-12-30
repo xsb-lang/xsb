@@ -71,6 +71,11 @@ raises an error. If `close_query()` closes a query, its old iterator cannot
 resume or close a query opened afterward. Janus tracks which native query
 belongs to each iterator to enforce this rule.
 
+While an iterator owns the open query, `query_once()` and `apply_once()`
+raise `RuntimeError` before setting up another call. The owner can still
+resume at the next answer or close normally. An iterator that has never
+been advanced does not prevent a one-answer call.
+
 The two existing ways to request an answer retain their different conventions:
 
 | Interface | Successful answer | End of answers |

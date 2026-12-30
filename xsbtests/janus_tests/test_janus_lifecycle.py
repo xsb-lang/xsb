@@ -57,6 +57,50 @@ class JanusLifecycleTests(unittest.TestCase):
         self.assertEqual(len(self.resources.active), 0)
         self.recover()
 
+    def check_overlap(self, owner, competitor, resume):
+        if owner == "query":
+            iterator = self.janus.query("janus_lifecycle:plain_answers(X)")
+            key = "X"
+        else:
+            iterator = self.janus.apply("janus_lifecycle", "plain_answers")
+            key = "return"
+        self.recover()  # An unstarted iterator has no query to protect.
+        self.assertEqual(next(iterator), {key: 1, "truth": True})
+        with self.assertRaisesRegex(RuntimeError, "already open"):
+            if competitor == "query_once":
+                self.janus.query_once("X is 6*7")
+            else:
+                self.janus.apply_once("jns_test", "simple_call", 41)
+        if resume:
+            self.assertEqual(next(iterator), {key: 2, "truth": True})
+        iterator.close()
+        self.assertIsNone(iterator.next())
+        self.recover()
+
+    def test_query_once_resume_query(self):
+        self.check_overlap("query", "query_once", resume=True)
+
+    def test_query_once_close_query(self):
+        self.check_overlap("query", "query_once", resume=False)
+
+    def test_apply_once_preserves_open_query(self):
+        self.check_overlap("query", "apply_once", resume=True)
+
+    def test_apply_once_close_query(self):
+        self.check_overlap("query", "apply_once", resume=False)
+
+    def test_query_once_resume_apply(self):
+        self.check_overlap("apply", "query_once", resume=True)
+
+    def test_query_once_close_apply(self):
+        self.check_overlap("apply", "query_once", resume=False)
+
+    def test_apply_once_resume_apply(self):
+        self.check_overlap("apply", "apply_once", resume=True)
+
+    def test_apply_once_close_apply(self):
+        self.check_overlap("apply", "apply_once", resume=False)
+
     def test_empty_delay_list_is_a_list(self):
         answer = self.janus.query_once("janus_lifecycle:plain_answers(X)",
                                        truth_vals=self.janus.DELAY_LISTS)
