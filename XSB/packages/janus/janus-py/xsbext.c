@@ -345,23 +345,94 @@ static PyObject *px_qdet(PyObject *self,PyObject *args,PyObject *kwargs) {
 }
 //}
 
-static PyObject *var_bindings_to_dict(prolog_term pBind) {
-  prolog_term temp = pBind;
-  PyObject *pydict, *pykey, *pyval;
-  pydict = PyDict_New();
-  while(!(is_nil(temp))) {
-    //    printPlgTerm(p2p_car(temp));
-    convert_prObj_pyObj(p2p_arg(p2p_car(temp),1),&pykey);
-    convert_prObj_pyObj(p2p_arg(p2p_car(temp),2),&pyval);
-    PyDict_SetItem(pydict,pykey,pyval);
-    temp = p2p_cdr(temp);
+static PyObject *close_answer(PyObject *result) {
+  int status;
+  /* Run cleanup with a clear error indicator, preserving a conversion error. */
+#if PY_VERSION_HEX >= 0x030C0000
+  PyObject *error = PyErr_GetRaisedException();
+#else
+  PyObject *error, *value, *traceback;
+  PyErr_Fetch(&error, &value, &traceback);
+#endif
+  status = xsb_close_query(CTXT);
+  if (error) {
+#if PY_VERSION_HEX >= 0x030C0000
+    PyErr_SetRaisedException(error);
+#else
+    PyErr_Restore(error, value, traceback);
+#endif
+  } else if (!PyErr_Occurred() && (status != XSB_SUCCESS || ccall_error_thrown(CTXT))) {
+    PyErr_SetString(PyExc_Exception, xsb_get_error_message(CTXT));
   }
-  return pydict;
+  if (PyErr_Occurred()) {
+    Py_XDECREF(result);
+    return NULL;
+  }
+  return result;
+}
+//}
+
+/* XSB fix: publish only complete bindings and release temporary references (origin 3a7e935cd). */
+static PyObject *answer_object(prolog_term term, const char *description) {
+  PyObject *obj = NULL;
+  int ok = convert_prObj_pyObj(term, &obj);
+  /* Normalize borrowed handles and @/1 singletons. */
+  if (obj && is_functor(term) && (strcmp(p2c_functor(term), PYOBJ_C) == 0 ||
+                                 strcmp(p2c_functor(term), "@") == 0))
+    Py_INCREF(obj);
+  if (!ok || !obj || PyErr_Occurred()) {
+    Py_XDECREF(obj);
+    if (!PyErr_Occurred())
+      PyErr_Format(PyExc_SystemError, "Janus could not convert %s", description);
+    return NULL;
+  }
+  return obj;
+}
+
+static PyObject *var_bindings_to_dict(prolog_term bindings, int tv_type) {
+  PyObject *row = PyDict_New();
+  if (!row) return NULL;
+  while (!is_nil(bindings)) {
+    prolog_term pair = p2p_car(bindings);
+    PyObject *key = answer_object(p2p_arg(pair,1), "a named binding");
+    if (!key) goto fail;
+    PyObject *value = answer_object(p2p_arg(pair,2), "a named binding");
+    int status = value ? PyDict_SetItem(row, key, value) : -1;
+    Py_XDECREF(value);
+    Py_DECREF(key);
+    if (status < 0 || PyErr_Occurred()) goto fail;
+    bindings = p2p_cdr(bindings);
+  }
+  if (tv_type == PLAIN_TRUTHVALS) {
+    PyObject *truth = get_tv();
+    if (!truth) goto fail;
+    int status = PyDict_SetItemString(row, "truth", truth);
+    Py_DECREF(truth);
+    if (status < 0 || PyErr_Occurred()) goto fail;
+  }
+  return row;
+
+fail:
+  Py_DECREF(row);
+  return NULL;
+}
+
+static PyObject *finish_iterator_row(unsigned long owner, PyObject *row) {
+  /* The first request can fail before Python records the new token. */
+  if (!row && python_query_open && query_generation == owner) {
+    python_query_open = 0;
+    return close_answer(NULL);
+  }
+  return row;
+}
+
+static PyObject *iterator_bindings(prolog_term bindings, int tv_type) {
+  unsigned long owner = query_generation;
+  return finish_iterator_row(owner, var_bindings_to_dict(bindings, tv_type));
 }
 
 //static PyObject *px_string_first(PyObject *self,PyObject *args,PyObject *kwargs) {
 static PyObject *px_string_first(PyObject *self,PyObject *args) {
-  size_t tuplesize = PyTuple_Size(args);
   size_t heap_offset;
   if (python_query_open) {
     PyErr_SetString(PyExc_RuntimeError,"a Janus query is already open; close it before starting another");
@@ -389,71 +460,30 @@ static PyObject *px_string_first(PyObject *self,PyObject *args) {
   int rcode = xsb_query(CTXT);
   python_query_open = (rcode == XSB_SUCCESS);
   if (python_query_open) ++query_generation;
-  if (ccall_error_thrown(CTXT))  {
+  if (rcode == XSB_ERROR || ccall_error_thrown(CTXT)) {
     PyErr_SetString(PyExc_Exception,xsb_get_error_message(CTXT));
     return NULL;
-  } else {
-    if (is_var(reg_term(CTXTc 1))) {
-	PyObject *pydict = PyDict_New();
-	//	PyDict_SetItem(pydict,PyUnicode_FromString("truth"),PyLong_FromLong(PYFALSE));
-	Py_INCREF(Py_False);
-	PyDict_SetItem(pydict,PyUnicode_FromString("truth"),Py_False);
-	return pydict;
-    }
-    else {
-      if (gl_bot != (CPtr)glstack.low) {
-	reset_local_heap_ptrs;
-      }
-      PyObject *bindDict = var_bindings_to_dict(p2p_arg(new_call,4));
-      //      printPyObj(self,bindDict);
-      if (tv_type == PLAIN_TRUTHVALS)
-	PyDict_SetItem(bindDict,PyUnicode_FromString("truth"),get_tv());
-      return bindDict;
-    }
   }
+  if (rcode == XSB_FAILURE)
+    return Py_BuildValue("{s:O}", "truth", Py_False);
+  if (gl_bot != (CPtr)glstack.low) {
+    reset_local_heap_ptrs;
+  }
+  return iterator_bindings(p2p_arg(new_call,4), tv_type);
 }
 
-  static PyObject *px_string_next(PyObject *self,PyObject *args) {
-  size_t heap_offset;
-  int rcode;
+static PyObject *px_string_next(PyObject *self,PyObject *args) {
   if (!python_query_open) Py_RETURN_NONE;
   reset_ccall_error(CTXT);
-  //  ensurePyXSBStackSpace(CTXTc args);
-  //  prolog_term return_pr = p2p_new();
-  CPtr gl_bot = (CPtr)glstack.low;
-  get_reg_offsets;
-  rcode = xsb_next(CTXT);
+  int rcode = xsb_next(CTXT);
   if (rcode != XSB_SUCCESS) python_query_open = 0;
-  //  printf("rcode %d\n",rcode);
-  if (!rcode || rcode == XSB_ERROR || ccall_error_thrown(CTXT)) {
-    if (rcode == XSB_ERROR || ccall_error_thrown(CTXT)) {
-      PyErr_SetString(PyExc_Exception,xsb_get_error_message(CTXT));
-      return NULL;
-    } else {
-      if (is_var(reg_term(CTXTc 1))) {
-	query_arity = 0;
-	PyObject *pydict = PyDict_New();
-	Py_INCREF(Py_False);
-	PyDict_SetItem(pydict,PyUnicode_FromString("truth"),Py_False);
-	//	PyDict_SetItem(pydict,PyUnicode_FromString("truth"),PyLong_FromLong(PYFALSE));
-	reset_regs;
-	return pydict;
-      }
-      else {
-	PyObject *bindDict = var_bindings_to_dict(p2p_arg(reg_term(1),4));
-	if (p2c_int(p2p_arg(reg_term(1),3)) == PLAIN_TRUTHVALS)
-	  PyDict_SetItem(bindDict,PyUnicode_FromString("truth"),get_tv());
-	//	if (tv_type == PLAIN_TRUTHVALS)
-	//      if (gl_bot != (CPtr)glstack.low) {
-	//	reset_local_heap_ptrs;
-	return bindDict;
-      }
-    }
+  if (rcode == XSB_ERROR || ccall_error_thrown(CTXT)) {
+    PyErr_SetString(PyExc_Exception,xsb_get_error_message(CTXT));
+    return NULL;
   }
-  else {
-    Py_INCREF(Py_None);
-    return Py_None;
-  }
+  if (rcode == XSB_FAILURE) Py_RETURN_NONE;
+  prolog_term call = reg_term(CTXTc 1);
+  return iterator_bindings(p2p_arg(call,4), p2c_int(p2p_arg(call,3)));
 }
 
 static PyObject *px_once(PyObject *self,PyObject *args) {
@@ -478,35 +508,38 @@ static PyObject *px_once(PyObject *self,PyObject *args) {
   xsb_query_save(4);
   p2p_unify(reg_term(CTXTc 1),new_call);
   int rcode = xsb_query(CTXT);
-  if (ccall_error_thrown(CTXT))  {
+  if (rcode == XSB_ERROR || ccall_error_thrown(CTXT)) {
     PyErr_SetString(PyExc_Exception,xsb_get_error_message(CTXT));
     return NULL;
-  } else {
-    if (is_var(reg_term(CTXTc 1))) {
-      PyObject *pydict = PyDict_New();
-      if (tv_type == NO_TRUTHVALS) {
-	Py_INCREF(Py_None);
-	return Py_None;
-      }
-      else {
-	Py_INCREF(Py_False);
-	PyDict_SetItem(pydict,PyUnicode_FromString("truth"),Py_False);
-	//	PyDict_SetItem(pydict,PyUnicode_FromString("truth"),PyLong_FromLong(PYFALSE));
-      }
-      return pydict;
-    }
-    else {
-      if (gl_bot != (CPtr)glstack.low) {
-	reset_local_heap_ptrs;
-      }
-      PyObject *bindDict = var_bindings_to_dict(p2p_arg(new_call,4));
-      //      printPyObj(self,bindDict);
-      if (tv_type == PLAIN_TRUTHVALS)
-	PyDict_SetItem(bindDict,PyUnicode_FromString("truth"),get_tv());
-      xsb_close_query();
-      return bindDict;
-    }
   }
+  if (rcode == XSB_FAILURE) {
+    if (tv_type == NO_TRUTHVALS) Py_RETURN_NONE;
+    return Py_BuildValue("{s:O}", "truth", Py_False);
+  }
+  if (gl_bot != (CPtr)glstack.low) {
+    reset_local_heap_ptrs;
+  }
+  return close_answer(var_bindings_to_dict(p2p_arg(new_call,4), tv_type));
+}
+
+static PyObject *positional_row(prolog_term term) {
+  unsigned long owner = query_generation;
+  /* XSB fix: check each conversion in a fresh slot before building the row (origin 3a7e935cd). */
+  PyObject *value = answer_object(term, "a positional result");
+  if (!value) return finish_iterator_row(owner, NULL);
+
+  /* XSB fix: discard partial rows and release both local references after insertion (origin 18ad5fcfc). */
+  PyObject *row = PyDict_New();
+  if (row) {
+    PyObject *truth = get_tv();
+    if (!truth || PyErr_Occurred() ||
+        PyDict_SetItemString(row, "truth", truth) < 0 || PyErr_Occurred() ||
+        PyDict_SetItemString(row, "return", value) < 0 || PyErr_Occurred())
+      Py_CLEAR(row);
+    Py_XDECREF(truth);
+  }
+  Py_DECREF(value);
+  return finish_iterator_row(owner, row);
 }
 
 static PyObject *px_first(PyObject *self,PyObject *args) {
@@ -548,74 +581,30 @@ if (gl_bot != (CPtr)glstack.low) {
  //  printf("rcode %d\n",rcode);
   //  c2p_int(CTXTc 0,reg_term(CTXTc 3));  /* set command for calling a goal */
   //  xsb(CTXTc XSB_EXECUTE,0,0);
-  if (ccall_error_thrown(CTXT))  {
+  if (rcode == XSB_ERROR || ccall_error_thrown(CTXT)) {
     PyErr_SetString(PyExc_Exception,xsb_get_error_message(CTXT));
     return NULL;
-  } else {
-    if (is_var(reg_term(CTXTc 1))) {
-      PyObject *pydict = PyDict_New();
-	Py_INCREF(Py_False);
-	PyDict_SetItem(pydict,PyUnicode_FromString("truth"),Py_False);
-	//      PyDict_SetItem(pydict,PyUnicode_FromString("truth"),PyLong_FromLong(PYFALSE));
-      return pydict;
-    }
-    else {
-      query_arity = tuplesize-1;
-      if (gl_bot != (CPtr)glstack.low) {
-	reset_local_heap_ptrs;
-      }
-      convert_prObj_pyObj(p2p_arg(new_call,tuplesize-1),&newPyObj);
-      PyObject *pydict = PyDict_New();
-      PyDict_SetItem(pydict,PyUnicode_FromString("truth"),get_tv());
-      PyDict_SetItem(pydict,PyUnicode_FromString("return"),newPyObj);
-      //      reset_regs;
-      return pydict;
-    }
   }
+  if (rcode == XSB_FAILURE)
+    return Py_BuildValue("{s:O}", "truth", Py_False);
+  query_arity = tuplesize-1;
+  if (gl_bot != (CPtr)glstack.low) {
+    reset_local_heap_ptrs;
+  }
+  return positional_row(p2p_arg(new_call,tuplesize-1));
 }
 
 static PyObject *px_next(PyObject *self,PyObject *args) {
-  size_t heap_offset;
-  int rcode;
   if (!python_query_open) Py_RETURN_NONE;
   reset_ccall_error(CTXT);
-  //  ensurePyXSBStackSpace(CTXTc args);
-  //  prolog_term return_pr = p2p_new();
-  CPtr gl_bot = (CPtr)glstack.low;
-  get_reg_offsets;
-  //  prolog_term new_call = p2p_new();
-  //  p2p_unify(reg_term(CTXTc 1),new_call);
-
-  rcode = xsb_next(CTXT);
+  int rcode = xsb_next(CTXT);
   if (rcode != XSB_SUCCESS) python_query_open = 0;
-  if (!rcode || rcode == XSB_ERROR || ccall_error_thrown(CTXT)) {
-    if (rcode == XSB_ERROR || ccall_error_thrown(CTXT)) {
-      PyErr_SetString(PyExc_Exception,xsb_get_error_message(CTXT));
-      return NULL;
-    } else {
-      if (is_var(reg_term(CTXTc 1))) {
-	PyObject *pydict = PyDict_New();
-	Py_INCREF(Py_False);
-	PyDict_SetItem(pydict,PyUnicode_FromString("truth"),Py_False);
-	//	PyDict_SetItem(pydict,PyUnicode_FromString("truth"),PyLong_FromLong(PYFALSE));
-	reset_regs;
-	return pydict;
-      }
-      else {
-	//      if (gl_bot != (CPtr)glstack.low) {
-	//	reset_local_heap_ptrs;
-	convert_prObj_pyObj(p2p_arg(reg_term(1),query_arity),&newPyObj);
-	PyObject *pyDict = PyDict_New();
-	PyDict_SetItem(pyDict,PyUnicode_FromString("truth"),get_tv());
-	PyDict_SetItem(pyDict,PyUnicode_FromString("return"),newPyObj);
-	return pyDict;
-      }
-    }
+  if (rcode == XSB_ERROR || ccall_error_thrown(CTXT)) {
+    PyErr_SetString(PyExc_Exception,xsb_get_error_message(CTXT));
+    return NULL;
   }
-  else {
-    Py_INCREF(Py_None);
-    return Py_None;
-  }
+  if (rcode == XSB_FAILURE) Py_RETURN_NONE;
+  return positional_row(p2p_arg(reg_term(CTXTc 1),query_arity));
 }
 
 static PyObject *px_comp(PyObject *self,PyObject *args,PyObject *kwargs) {
