@@ -39,6 +39,38 @@ class JanusLifecycleTests(unittest.TestCase):
                           "janus_lifecycle_prolog_error")
         self.recover()
 
+    def check_answer_list(self, row, key, expected):
+        item = row.pop(key)
+        self.assertIs(type(item), list)
+        self.assertEqual(item, expected)
+        control = list(expected)
+        self.recover()
+        gc.collect()
+        self.assertEqual(sys.getrefcount(item), sys.getrefcount(control))
+
+    def check_named_answer(self, row, expected):
+        self.assertEqual(row, {"Answer": expected, "truth": True})
+        # Compare distinct equal strings. Single-character keys can be cached.
+        key = next(k for k in row if k == "Answer")
+        control = key.encode().decode()
+        self.assertIsNot(key, control)
+        self.check_answer_list(row, "Answer", expected)
+        self.assertEqual(sys.getrefcount(key), sys.getrefcount(control))
+
+    def test_named_once_ownership(self):
+        row = self.janus.query_once("Answer=[3,1,3]")
+        self.check_named_answer(row, [3, 1, 3])
+        self.assertEqual(self.janus.query_once("S=[]", truth_vals=self.janus.NO_TRUTHVALS),
+                         {"S": []})
+
+    def test_named_iterator_ownership(self):
+        query = self.janus.query("(Answer=[3,1,3];Answer=[2,4];Answer=[5])")
+        first = next(query)
+        second = next(query)
+        query.close()
+        self.check_named_answer(first, [3, 1, 3])
+        self.check_named_answer(second, [2, 4])
+
     def test_legacy_next_shape(self):
         query = self.janus.query("janus_lifecycle:plain_answers(X)")
         self.assertEqual(query.next(), {"X": 1})

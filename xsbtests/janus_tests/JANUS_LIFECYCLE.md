@@ -54,6 +54,13 @@ traceback before transferring control to Prolog. Keeping the exception object
 would keep its traceback and local variables alive; releasing it while leaving
 a `pyObj` handle in the error term would leave an invalid reference.
 
+### Named answers
+
+`query_once()` and `query()` release temporary references to each key and
+value after inserting them into the answer dictionary. A failed conversion
+discards the partial row. Closing the query preserves the conversion error.
+The tests compare reference counts after removing a binding from the row.
+
 ### Closing a query
 
 An iterator returned by `query()` or `apply()` now closes its Prolog query
