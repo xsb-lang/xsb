@@ -186,7 +186,8 @@ int convert_prObj_pyObj(CTXTdeclc prolog_term prTerm, PyObject **pyObj) {
     *pyObj = PyLong_FromSsize_t(argument_int);
     return TRUE;
   }
-  else if(is_string(CTXTc prTerm)) {
+  /* XSB fix: nil is also a string and must reach the list converter (origin 52f40dfd9) */
+  else if (is_string(CTXTc prTerm) && !isnil(prTerm)) {
     prolog_term argument = prTerm;
     char *argument_char = p2c_string(argument);
     *pyObj = PyUnicode_FromString(argument_char);

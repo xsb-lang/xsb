@@ -85,9 +85,14 @@ in cases where it had become the string `'[]'`, and remove an unintended
 startup message that printed the Python library path. Existing expected test
 outputs were preserved.
 
+When XSB passes an argument through `py_func/3`, Python receives an empty
+list for `[]`, including inside nested lists. For example, `len([])` returns
+zero and `repr([[],[1,2],1])` returns `[[], [1, 2], 1]`. XSB represents the
+quoted atom `'[]'` and the empty list as the same term.
+
 ## What the tests check
 
-The new suite contains 16 tests covering exception reporting, release of
+The suite covers exception reporting, release of
 objects held by tracebacks, explicit and automatic query cleanup, exhaustion,
 rejection of overlapping iterator queries, and use of old iterators after
 `close_query()`. It also checks the legacy `q.next()` result format, empty-list
@@ -118,7 +123,7 @@ python test_janus_lifecycle.py test_callback_exception
 ```
 
 The shell runner `test_janus_py.sh` also invokes this suite, so the default XSB
-testsuite includes all 16 lifecycle cases. From `xsbtests`, run just the Janus
+testsuite includes all lifecycle cases. From `xsbtests`, run just the Janus
 group with:
 
 ```sh

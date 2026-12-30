@@ -63,6 +63,17 @@ class JanusLifecycleTests(unittest.TestCase):
         self.assertEqual(answer["DelayList"], [])
         self.recover()
 
+    def test_empty_list_argument(self):
+        answer = self.janus.query_once("janus:py_func(builtins,len([]),R)")
+        self.assertEqual(answer, {"R": 0, "truth": True})
+        self.assertIs(type(answer["R"]), int)
+        self.recover()
+
+    def test_nested_empty_list_argument(self):
+        answer = self.janus.query_once("janus:py_func(builtins,repr([[],[1,2],1]),R)")
+        self.assertEqual(answer, {"R": "[[], [1, 2], 1]", "truth": True})
+        self.recover()
+
     def test_same_interpreter(self):
         actual = self.janus.query_once("janus_lifecycle:identity(I)")["I"]
         self.assertEqual(actual, self.resources.identity())
