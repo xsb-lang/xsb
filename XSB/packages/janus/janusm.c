@@ -747,15 +747,16 @@ PyObject *get_module(Cell mod) {
   PyObject *pyModule = NULL;
   mod_string = set_path_name(mod_string);
   PyObject *mod_name = PyUnicode_FromString(mod_string);
-  if ((pyModule = PyImport_GetModule(mod_name))) 
-    return pyModule;
-  else {
-    pyModule = PyImport_ImportModule(mod_string);
-    if(pyModule == NULL) {
-      janus_python_error();
-    }
-    return pyModule;
+  /* XSB fix: release the temporary lookup name before import or throw (origin 68fb30d55) */
+  if (mod_name) {
+    pyModule = PyImport_GetModule(mod_name);
+    Py_DECREF(mod_name);
+    if (!pyModule && !PyErr_Occurred())
+      pyModule = PyImport_ImportModule(mod_string);
   }
+  if (!pyModule)
+    janus_python_error();
+  return pyModule;
 }
 	   
 // Does not take dictionary values, as this doesn't seem to be supported

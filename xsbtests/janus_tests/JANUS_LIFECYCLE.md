@@ -94,6 +94,10 @@ rejection of overlapping iterator queries, and use of old iterators after
 conversion, and that Python callbacks use the same interpreter as the caller.
 Most cases finish by running another query to check that Janus remains usable.
 
+The module lookup tests check that repeated cache hits release the temporary
+Python name and that a missing module still raises `ModuleNotFoundError`.
+The reference comparison runs inside the callback interpreter.
+
 The cleanup tests use Prolog `call_cleanup/2` and Python resource counters.
 The exception tests use weak references to detect Python objects that remain
 alive after their exception has been caught. Each case runs in a separate

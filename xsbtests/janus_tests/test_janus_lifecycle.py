@@ -67,6 +67,24 @@ class JanusLifecycleTests(unittest.TestCase):
         actual = self.janus.query_once("janus_lifecycle:identity(I)")["I"]
         self.assertEqual(actual, self.resources.identity())
 
+    def test_callback_module_name(self):
+        def probe(action):
+            return self.janus.query_once("janus:py_func(janus_lifecycle," + action + "(),X)")["X"]
+
+        self.assertEqual(probe("install_name_probe"), 1)
+        self.addCleanup(probe, "remove_name_probe")
+        for _ in range(3):
+            row = self.janus.query_once("janus:py_func(janus_lifecycle_probe,abs(-42),X)")
+            self.assertEqual(row, {"X": 42, "truth": True})
+            self.assertEqual(probe("name_delta"), 0)
+        self.recover()
+
+    def test_missing_callback_module(self):
+        goal = "janus:py_func(janus_lifecycle_missing,abs(-42),X)"
+        for _ in range(2):
+            self.assert_error(lambda: self.janus.query_once(goal), "ModuleNotFoundError")
+            self.recover()
+
     def test_callback_exception(self):
         self.assert_error(lambda: self.janus.query_once("janus_lifecycle:callback_error"),
                           "janus lifecycle injected error")
