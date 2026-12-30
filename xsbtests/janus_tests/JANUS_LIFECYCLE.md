@@ -62,6 +62,10 @@ when `close()` is called. This runs the associated Prolog cleanup. Calling
 Closing an iterator before its first answer is requested does not execute
 the goal.
 
+If a Python hook interrupts the return from the first or a later answer
+helper, the iterator closes the query it still owns and propagates the
+interruption. A replacement query opened by the hook stays usable.
+
 Discarding an iterator also attempts cleanup. Applications should call
 `close()` explicitly when stopping before all answers have been consumed,
 so that resource release does not depend on when Python destroys the object.

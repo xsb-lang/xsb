@@ -61,11 +61,14 @@ class _QueryIterator:
             if not self._started:
                 self._started = True
                 result = self._first()
-                self._token = _query_token()
             else:
                 result = self._more()
-        except BaseException:
-            self._closed = True
+        except BaseException as interrupted:
+            # XSB fix: _first records ownership before a return hook can interrupt (origin dfac1600d).
+            try:
+                self.close()
+            except Exception as close_error:
+                raise interrupted from close_error
             raise
         if result is None:
             self._closed = True
@@ -101,7 +104,9 @@ class apply(_QueryIterator):
         self.query_args = args
 
     def _first(self):
-        return jns_first(*self.query_args)
+        result = jns_first(*self.query_args)
+        self._token = _query_token()
+        return result
 
     def _more(self):
         return jns_next()
@@ -123,7 +128,9 @@ class query(_QueryIterator):
             result.pop("truth", None)
         return result
     def _first(self):
-        return jns_string_first(*self.query_args, self.keyword_args, self.truthvals)
+        result = jns_string_first(*self.query_args, self.keyword_args, self.truthvals)
+        self._token = _query_token()
+        return result
 
     def _more(self):
         return jns_string_next(*self.query_args, self.keyword_args, self.truthvals)

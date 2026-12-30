@@ -101,6 +101,68 @@ class JanusLifecycleTests(unittest.TestCase):
         self.assertEqual(list(query), [])
         self.recover()
 
+    def check_interruption(self, api, later=False, replace=False):
+        class Interrupted(BaseException):
+            pass
+
+        def query():
+            return self.janus.query("jns_test:nondet_query(X)")
+
+        if api == "query":
+            iterator, key = query(), "X"
+        else:
+            iterator, key = self.janus.apply("jns_test", "nondet_query"), "return"
+        if later:
+            self.assertEqual(next(iterator)[key], "a")
+        target = iterator._more if later else iterator._first
+        stop = Interrupted()
+        successor = None
+
+        def interrupt(frame, event, result):
+            nonlocal successor
+            if (event == "return" and frame.f_code is target.__code__
+                    and frame.f_locals.get("self") is iterator):
+                self.assertEqual(result[key], "b" if later else "a")
+                if replace:
+                    self.janus.close_query()
+                    successor = query()
+                    self.assertEqual(next(successor)["X"], "a")
+                raise stop
+
+        original = sys.getprofile()
+        try:
+            sys.setprofile(interrupt)
+            with self.assertRaises(Interrupted) as raised:
+                next(iterator)
+        finally:
+            sys.setprofile(original)
+        self.assertIs(raised.exception, stop)
+        if successor is None:
+            successor = query()
+            self.assertEqual(next(successor)["X"], "a")
+        iterator.close()
+        self.assertEqual(next(successor)["X"], "b")
+        successor.close()
+        self.recover()
+
+    def test_interrupted_query_first(self):
+        self.check_interruption("query")
+
+    def test_interrupted_query_later(self):
+        self.check_interruption("query", later=True)
+
+    def test_interrupted_apply_first(self):
+        self.check_interruption("apply")
+
+    def test_interrupted_apply_later(self):
+        self.check_interruption("apply", later=True)
+
+    def test_interrupted_query_preserves_successor(self):
+        self.check_interruption("query", replace=True)
+
+    def test_interrupted_apply_preserves_successor(self):
+        self.check_interruption("apply", replace=True)
+
     def test_unstarted_close(self):
         query = self.janus.query("janus_lifecycle:answers(X)")
         query.close()
